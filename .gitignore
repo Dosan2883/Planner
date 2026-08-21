@@ -1,0 +1,11 @@
+bin/
+obj/
+.gradle/
+local.properties
+*.user
+*.suo
+.idea/
+.vs/
+AndroidApp/build/
+AndroidApp/app/build/
+SyncServer/data/*.json

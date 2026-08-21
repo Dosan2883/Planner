@@ -1,0 +1,44 @@
+package com.example.planner.features.calendarTodos.data
+
+import com.example.planner.features.calendarTodos.model.CalendarTodo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalTime
+
+class CalendarTodoRepository(private val api: CalendarTodoApiClient = CalendarTodoApiClient()) {
+    suspend fun getAll(): List<CalendarTodo> =
+        withContext(Dispatchers.IO) { api.getAll() }
+
+    suspend fun getByDate(date: LocalDate): List<CalendarTodo> =
+        withContext(Dispatchers.IO) { api.getByDate(date) }
+
+    suspend fun add(date: LocalDate, text: String, dueTime: LocalTime): CalendarTodo =
+        withContext(Dispatchers.IO) { api.add(date, text, dueTime) }
+
+    suspend fun setCompletion(id: String, isCompleted: Boolean): CalendarTodo =
+        withContext(Dispatchers.IO) { api.setCompletion(id, isCompleted) }
+
+    suspend fun addSubtask(
+        todoId: String,
+        text: String,
+        dueDate: LocalDate,
+        dueTime: LocalTime
+    ): CalendarTodo = withContext(Dispatchers.IO) {
+        api.addSubtask(todoId, text, dueDate, dueTime)
+    }
+
+    suspend fun setSubtaskCompletion(
+        todoId: String,
+        subtaskId: String,
+        isCompleted: Boolean
+    ): CalendarTodo = withContext(Dispatchers.IO) {
+        api.setSubtaskCompletion(todoId, subtaskId, isCompleted)
+    }
+
+    suspend fun deleteSubtask(todoId: String, subtaskId: String) =
+        withContext(Dispatchers.IO) { api.deleteSubtask(todoId, subtaskId) }
+
+    suspend fun delete(id: String) =
+        withContext(Dispatchers.IO) { api.delete(id) }
+}

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="6dp">
+
+    <CheckBox
+        android:id="@+id/subtaskCheckBox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        android:id="@+id/subtaskDateText"
+        android:layout_width="92dp"
+        android:layout_height="wrap_content"
+        android:textColor="#666666"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/subtaskTimeText"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:textColor="#7A42B8"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/subtaskText"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textSize="15sp" />
+
+    <Button
+        android:id="@+id/deleteSubtaskButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minHeight="36dp"
+        android:text="삭제"
+        android:textSize="12sp" />
+</LinearLayout>

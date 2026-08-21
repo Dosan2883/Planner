@@ -1,0 +1,451 @@
+using System.Collections.ObjectModel;
+using Planner.Desktop.Features.CalendarTodos.DdayWidget;
+using Planner.Desktop.Features.CalendarTodos.Models;
+using Planner.Desktop.Features.CalendarTodos.Services;
+using Planner.Desktop.Infrastructure;
+
+namespace Planner.Desktop.Features.CalendarTodos.ViewModels;
+
+public sealed class CalendarTodosViewModel : ObservableObject
+{
+    private readonly ICalendarTodoApiClient _apiClient;
+    private readonly IDdayWidgetService _ddayWidgetService;
+    private DateOnly _displayMonth = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Today);
+    private string _newTodoText = string.Empty;
+    private string _newTodoTimeText = "18:00";
+    private string _newSubtaskText = string.Empty;
+    private string _newSubtaskDateText = $"{DateOnly.FromDateTime(DateTime.Today):yyyy-MM-dd}";
+    private string _newSubtaskTimeText = "18:00";
+    private CalendarTodo? _selectedTodo;
+    private DdayTodoViewModel? _selectedDdayTodo;
+    private string _statusMessage = "서버 연결 대기 중";
+    private int _selectedDateLoadVersion;
+    private readonly List<CalendarTodo> _allTodos = [];
+
+    public CalendarTodosViewModel(
+        ICalendarTodoApiClient apiClient,
+        IDdayWidgetService ddayWidgetService)
+    {
+        _apiClient = apiClient;
+        _ddayWidgetService = ddayWidgetService;
+        AddCommand = new AsyncRelayCommand(AddAsync, () => !string.IsNullOrWhiteSpace(NewTodoText));
+        RefreshCommand = new AsyncRelayCommand(LoadAsync);
+        DeleteCommand = new AsyncRelayCommand(DeleteAsync, () => SelectedTodo is not null);
+        PreviousMonthCommand = new AsyncRelayCommand(PreviousMonthAsync);
+        NextMonthCommand = new AsyncRelayCommand(NextMonthAsync);
+        TodayCommand = new AsyncRelayCommand(GoTodayAsync);
+        SelectDayCommand = new RelayCommand(SelectDay);
+        ShowDdayWidgetCommand = new RelayCommand(_ => _ddayWidgetService.Show(this));
+        AddSubtaskCommand = new AsyncRelayCommand(
+            AddSubtaskAsync,
+            () => SelectedDdayTodo is not null && !string.IsNullOrWhiteSpace(NewSubtaskText));
+        ToggleDdayTodoCommand = new RelayCommand(parameter => _ = ToggleDdayTodoAsync(parameter));
+        ToggleSubtaskCommand = new RelayCommand(parameter => _ = ToggleSubtaskAsync(parameter));
+        DeleteSubtaskCommand = new RelayCommand(parameter => _ = DeleteSubtaskAsync(parameter));
+        BuildCalendarDays([]);
+    }
+
+    public ObservableCollection<CalendarDayViewModel> CalendarDays { get; } = [];
+    public ObservableCollection<CalendarTodo> Todos { get; } = [];
+    public ObservableCollection<DdayTodoViewModel> UpcomingTodos { get; } = [];
+    public AsyncRelayCommand AddCommand { get; }
+    public AsyncRelayCommand RefreshCommand { get; }
+    public AsyncRelayCommand DeleteCommand { get; }
+    public AsyncRelayCommand PreviousMonthCommand { get; }
+    public AsyncRelayCommand NextMonthCommand { get; }
+    public AsyncRelayCommand TodayCommand { get; }
+    public RelayCommand SelectDayCommand { get; }
+    public RelayCommand ShowDdayWidgetCommand { get; }
+    public AsyncRelayCommand AddSubtaskCommand { get; }
+    public RelayCommand ToggleDdayTodoCommand { get; }
+    public RelayCommand ToggleSubtaskCommand { get; }
+    public RelayCommand DeleteSubtaskCommand { get; }
+
+    public bool OpenDdayWidgetOnStartup
+    {
+        get => _ddayWidgetService.OpenOnStartup;
+        set
+        {
+            if (_ddayWidgetService.OpenOnStartup == value) return;
+
+            _ddayWidgetService.OpenOnStartup = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string DisplayMonthText => $"{_displayMonth:yyyy.MM}";
+    public string SelectedDateText => $"{_selectedDate:yyyy-MM-dd}";
+    public DateTime? SelectedDateValue
+    {
+        get => _selectedDate.ToDateTime(TimeOnly.MinValue);
+        set
+        {
+            if (value is null) return;
+            var date = DateOnly.FromDateTime(value.Value);
+            if (date == _selectedDate) return;
+            ChangeSelectedDate(date);
+        }
+    }
+
+    public string NewTodoText
+    {
+        get => _newTodoText;
+        set
+        {
+            if (SetProperty(ref _newTodoText, value))
+                AddCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public string NewTodoTimeText
+    {
+        get => _newTodoTimeText;
+        set => SetProperty(ref _newTodoTimeText, value);
+    }
+
+    public string NewSubtaskText
+    {
+        get => _newSubtaskText;
+        set
+        {
+            if (SetProperty(ref _newSubtaskText, value))
+                AddSubtaskCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public string NewSubtaskDateText
+    {
+        get => _newSubtaskDateText;
+        set => SetProperty(ref _newSubtaskDateText, value);
+    }
+
+    public string NewSubtaskTimeText
+    {
+        get => _newSubtaskTimeText;
+        set => SetProperty(ref _newSubtaskTimeText, value);
+    }
+
+    public CalendarTodo? SelectedTodo
+    {
+        get => _selectedTodo;
+        set
+        {
+            if (SetProperty(ref _selectedTodo, value))
+                DeleteCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public DdayTodoViewModel? SelectedDdayTodo
+    {
+        get => _selectedDdayTodo;
+        set
+        {
+            if (!SetProperty(ref _selectedDdayTodo, value)) return;
+
+            if (value is not null)
+            {
+                NewSubtaskDateText = value.DateText;
+                NewSubtaskTimeText = value.DueTimeText;
+            }
+            AddSubtaskCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        private set => SetProperty(ref _statusMessage, value);
+    }
+
+    public async Task LoadAsync()
+    {
+        await RunSafelyAsync(async () =>
+        {
+            var allTodos = await _apiClient.GetAllAsync();
+            _allTodos.Clear();
+            _allTodos.AddRange(allTodos);
+            BuildCalendarDays(allTodos);
+            FillSelectedDateTodos(allTodos);
+            FillUpcomingTodos();
+            StatusMessage = $"{SelectedDateText} 할 일 {Todos.Count}개";
+        });
+    }
+
+    private async Task PreviousMonthAsync()
+    {
+        MoveDisplayMonth(-1);
+        OnMonthChanged();
+        await LoadAsync();
+    }
+
+    private async Task NextMonthAsync()
+    {
+        MoveDisplayMonth(1);
+        OnMonthChanged();
+        await LoadAsync();
+    }
+
+    private async Task GoTodayAsync()
+    {
+        _displayMonth = DateOnly.FromDateTime(DateTime.Today);
+        _selectedDate = _displayMonth;
+        OnMonthChanged();
+        await LoadAsync();
+    }
+
+    private void SelectDay(object? parameter)
+    {
+        if (parameter is not CalendarDayViewModel day) return;
+        ChangeSelectedDate(day.Date);
+    }
+
+    private void ChangeSelectedDate(DateOnly date)
+    {
+        _selectedDate = date;
+        foreach (var calendarDay in CalendarDays)
+            calendarDay.IsSelected = calendarDay.Date == _selectedDate;
+
+        OnPropertyChanged(nameof(SelectedDateText));
+        OnPropertyChanged(nameof(SelectedDateValue));
+        _ = LoadSelectedDateTodosAsync();
+    }
+
+    private async Task LoadSelectedDateTodosAsync()
+    {
+        var requestedDate = _selectedDate;
+        var requestVersion = ++_selectedDateLoadVersion;
+        await RunSafelyAsync(async () =>
+        {
+            var selectedTodos = await _apiClient.GetByDateAsync(requestedDate);
+            if (_selectedDate != requestedDate || requestVersion != _selectedDateLoadVersion) return;
+            FillSelectedDateTodos(selectedTodos);
+            StatusMessage = $"{SelectedDateText} 할 일 {Todos.Count}개";
+        });
+    }
+
+    private async Task AddAsync()
+    {
+        if (!TimeOnly.TryParse(NewTodoTimeText, out var dueTime))
+        {
+            StatusMessage = "큰 할 일 시간은 HH:mm 형식으로 입력해 주세요.";
+            return;
+        }
+
+        var targetDate = _selectedDate;
+        _selectedDateLoadVersion++;
+        await RunSafelyAsync(async () =>
+        {
+            var todo = await _apiClient.AddAsync(targetDate, NewTodoText, dueTime);
+            _allTodos.Add(todo);
+            if (_selectedDate == targetDate)
+                Todos.Insert(0, todo);
+            AddTodoToCalendarDay(todo);
+            FillUpcomingTodos();
+            NewTodoText = string.Empty;
+            StatusMessage = "할 일을 저장했습니다.";
+        });
+    }
+
+    private async Task AddSubtaskAsync()
+    {
+        if (SelectedDdayTodo is null) return;
+        if (!DateOnly.TryParse(NewSubtaskDateText, out var dueDate))
+        {
+            StatusMessage = "세부 할 일 날짜는 yyyy-MM-dd 형식으로 입력해 주세요.";
+            return;
+        }
+        if (!TimeOnly.TryParse(NewSubtaskTimeText, out var dueTime))
+        {
+            StatusMessage = "세부 할 일 시간은 HH:mm 형식으로 입력해 주세요.";
+            return;
+        }
+
+        var parent = _allTodos.FirstOrDefault(todo => todo.Id == SelectedDdayTodo.Id);
+        if (parent is null) return;
+        if (dueDate > parent.Date || (dueDate == parent.Date && dueTime > parent.DueTime))
+        {
+            StatusMessage = $"세부 할 일은 큰 할 일 마감({parent.Date:yyyy-MM-dd} {parent.DueTime:HH:mm})을 넘을 수 없습니다.";
+            return;
+        }
+
+        await RunSafelyAsync(async () =>
+        {
+            var updated = await _apiClient.AddSubtaskAsync(
+                parent.Id,
+                NewSubtaskText,
+                dueDate,
+                dueTime);
+            ApplyUpdatedTodo(updated);
+            NewSubtaskText = string.Empty;
+            StatusMessage = "세부 할 일을 저장했습니다.";
+        });
+    }
+
+    private async Task ToggleDdayTodoAsync(object? parameter)
+    {
+        if (parameter is not DdayTodoViewModel todo) return;
+
+        await RunSafelyAsync(async () =>
+        {
+            var updated = await _apiClient.SetCompletionAsync(todo.Id, !todo.IsCompleted);
+            ApplyUpdatedTodo(updated);
+            StatusMessage = updated.IsCompleted
+                ? "큰 할 일을 완료로 표시했습니다."
+                : "큰 할 일을 미완료로 되돌렸습니다.";
+        });
+    }
+
+    private async Task ToggleSubtaskAsync(object? parameter)
+    {
+        if (parameter is not DdaySubtaskViewModel subtask) return;
+
+        await RunSafelyAsync(async () =>
+        {
+            var updated = await _apiClient.SetSubtaskCompletionAsync(
+                subtask.ParentId,
+                subtask.Id,
+                !subtask.IsCompleted);
+            ApplyUpdatedTodo(updated);
+            StatusMessage = "세부 할 일의 체크 상태를 저장했습니다.";
+        });
+    }
+
+    private async Task DeleteSubtaskAsync(object? parameter)
+    {
+        if (parameter is not DdaySubtaskViewModel subtask) return;
+
+        await RunSafelyAsync(async () =>
+        {
+            await _apiClient.DeleteSubtaskAsync(subtask.ParentId, subtask.Id);
+            await LoadAsync();
+            StatusMessage = "세부 할 일을 삭제했습니다.";
+        });
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (SelectedTodo is null) return;
+
+        await RunSafelyAsync(async () =>
+        {
+            var todo = SelectedTodo;
+            await _apiClient.DeleteAsync(todo.Id);
+            _allTodos.RemoveAll(item => item.Id == todo.Id);
+            Todos.Remove(todo);
+            RemoveTodoFromCalendarDay(todo);
+            FillUpcomingTodos();
+            SelectedTodo = null;
+            StatusMessage = "할 일을 삭제했습니다.";
+        });
+    }
+
+    private void BuildCalendarDays(IReadOnlyList<CalendarTodo> todos)
+    {
+        CalendarDays.Clear();
+
+        var firstDayOfMonth = new DateOnly(_displayMonth.Year, _displayMonth.Month, 1);
+        var startOffset = (int)firstDayOfMonth.DayOfWeek;
+        var startDate = firstDayOfMonth.AddDays(-startOffset);
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
+        for (var i = 0; i < 42; i++)
+        {
+            var date = startDate.AddDays(i);
+            var day = new CalendarDayViewModel(date, firstDayOfMonth, today)
+            {
+                IsSelected = date == _selectedDate
+            };
+
+            foreach (var todo in todos.Where(todo => todo.Date == date))
+                day.Todos.Add(todo);
+
+            CalendarDays.Add(day);
+        }
+    }
+
+    private void FillSelectedDateTodos(IReadOnlyList<CalendarTodo> todos)
+    {
+        Todos.Clear();
+        foreach (var todo in todos.Where(todo => todo.Date == _selectedDate)
+                                  .OrderByDescending(todo => todo.UpdatedAt))
+        {
+            Todos.Add(todo);
+        }
+    }
+
+    private void FillUpcomingTodos()
+    {
+        var selectedId = SelectedDdayTodo?.Id;
+        UpcomingTodos.Clear();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+
+        foreach (var todo in _allTodos.Where(todo => todo.Date >= today)
+                                      .OrderBy(todo => todo.Date)
+                                      .ThenByDescending(todo => todo.UpdatedAt))
+        {
+            UpcomingTodos.Add(new DdayTodoViewModel(todo, today));
+        }
+
+        SelectedDdayTodo = UpcomingTodos.FirstOrDefault(todo => todo.Id == selectedId)
+                           ?? UpcomingTodos.FirstOrDefault();
+    }
+
+    private void ApplyUpdatedTodo(CalendarTodo updated)
+    {
+        var allIndex = _allTodos.FindIndex(todo => todo.Id == updated.Id);
+        if (allIndex >= 0) _allTodos[allIndex] = updated;
+
+        var selectedIndex = Todos.ToList().FindIndex(todo => todo.Id == updated.Id);
+        if (selectedIndex >= 0) Todos[selectedIndex] = updated;
+        if (SelectedTodo?.Id == updated.Id) SelectedTodo = updated;
+
+        var day = CalendarDays.FirstOrDefault(item => item.Date == updated.Date);
+        var dayIndex = day?.Todos.ToList().FindIndex(todo => todo.Id == updated.Id) ?? -1;
+        if (day is not null && dayIndex >= 0) day.Todos[dayIndex] = updated;
+
+        FillUpcomingTodos();
+    }
+
+    private void AddTodoToCalendarDay(CalendarTodo todo)
+    {
+        var day = CalendarDays.FirstOrDefault(item => item.Date == todo.Date);
+        day?.Todos.Insert(0, todo);
+    }
+
+    private void RemoveTodoFromCalendarDay(CalendarTodo todo)
+    {
+        var day = CalendarDays.FirstOrDefault(item => item.Date == todo.Date);
+        var target = day?.Todos.FirstOrDefault(item => item.Id == todo.Id);
+        if (target is not null) day!.Todos.Remove(target);
+    }
+
+    private void OnMonthChanged()
+    {
+        OnPropertyChanged(nameof(DisplayMonthText));
+        OnPropertyChanged(nameof(SelectedDateText));
+        OnPropertyChanged(nameof(SelectedDateValue));
+    }
+
+    private void MoveDisplayMonth(int months)
+    {
+        var firstDayOfCurrentMonth = new DateOnly(_displayMonth.Year, _displayMonth.Month, 1);
+        var firstDayOfNextMonth = firstDayOfCurrentMonth.AddMonths(months);
+        _displayMonth = firstDayOfNextMonth;
+        _selectedDate = firstDayOfNextMonth;
+    }
+
+    private async Task RunSafelyAsync(Func<Task> action)
+    {
+        try
+        {
+            StatusMessage = "동기화 중...";
+            await action();
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"서버 연결 실패: {exception.Message}";
+        }
+    }
+
+}
