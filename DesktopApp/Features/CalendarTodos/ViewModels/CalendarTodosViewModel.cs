@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Planner.Desktop.Features.CalendarTodos.DdayWidget;
 using Planner.Desktop.Features.CalendarTodos.Models;
 using Planner.Desktop.Features.CalendarTodos.Services;
+using Planner.Desktop.Features.Startup;
 using Planner.Desktop.Infrastructure;
 
 namespace Planner.Desktop.Features.CalendarTodos.ViewModels;
@@ -10,6 +11,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
 {
     private readonly ICalendarTodoApiClient _apiClient;
     private readonly IDdayWidgetService _ddayWidgetService;
+    private readonly IStartupRegistrationService _startupRegistrationService;
     private DateOnly _displayMonth = DateOnly.FromDateTime(DateTime.Today);
     private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Today);
     private string _newTodoText = string.Empty;
@@ -25,10 +27,12 @@ public sealed class CalendarTodosViewModel : ObservableObject
 
     public CalendarTodosViewModel(
         ICalendarTodoApiClient apiClient,
-        IDdayWidgetService ddayWidgetService)
+        IDdayWidgetService ddayWidgetService,
+        IStartupRegistrationService startupRegistrationService)
     {
         _apiClient = apiClient;
         _ddayWidgetService = ddayWidgetService;
+        _startupRegistrationService = startupRegistrationService;
         AddCommand = new AsyncRelayCommand(AddAsync, () => !string.IsNullOrWhiteSpace(NewTodoText));
         RefreshCommand = new AsyncRelayCommand(LoadAsync);
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, () => SelectedTodo is not null);
@@ -71,6 +75,21 @@ public sealed class CalendarTodosViewModel : ObservableObject
 
             _ddayWidgetService.OpenOnStartup = value;
             OnPropertyChanged();
+        }
+    }
+
+    public bool StartWithWindows
+    {
+        get => _startupRegistrationService.IsEnabled;
+        set
+        {
+            if (_startupRegistrationService.IsEnabled == value) return;
+
+            var succeeded = _startupRegistrationService.SetEnabled(value);
+            OnPropertyChanged();
+            StatusMessage = succeeded
+                ? value ? "Windows 시작 프로그램에 추가했습니다." : "Windows 시작 프로그램에서 제거했습니다."
+                : "Windows 시작 프로그램 설정을 변경하지 못했습니다.";
         }
     }
 

@@ -8,7 +8,7 @@
         MinHeight="260"
         WindowStyle="None"
         ResizeMode="CanResizeWithGrip"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         ShowInTaskbar="True"
         Topmost="True"
         Background="#FFF4A8">

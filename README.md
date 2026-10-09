@@ -7,23 +7,38 @@
 - 공유 메모
 - 캘린더 날짜별 할 일
 
-컴퓨터와 핸드폰은 같은 서버를 바라보기 때문에 한쪽에서 저장한 내용이 다른 쪽에서도 새로고침하면 보입니다.
+컴퓨터와 핸드폰은 같은 서버를 바라보기 때문에 한쪽에서 저장한 내용이 다른 쪽에서도 새로고침하면 보입니다. 서버는 메모와 캘린더 데이터를 Cloudflare R2에 저장합니다.
 
 ## 실행 순서
 
-1. 서버를 먼저 실행합니다.
+1. Cloudflare 대시보드에서 R2 버킷을 만들고, 해당 버킷에만 읽기·쓰기 권한이 있는 S3 API 토큰을 발급합니다. 토큰 값은 코드나 저장소에 넣지 마세요.
+
+서버를 실행할 PowerShell 창에서 계정 ID, R2 API 토큰의 Access Key ID와 Secret Access Key, 버킷 이름을 환경 변수로 설정합니다. 각 값은 Cloudflare 대시보드에서 확인할 수 있습니다.
+
+```powershell
+$env:R2_ACCOUNT_ID = "Cloudflare 계정 ID"
+$env:R2_ACCESS_KEY_ID = "R2 Access Key ID"
+$env:R2_SECRET_ACCESS_KEY = "R2 Secret Access Key"
+$env:R2_BUCKET_NAME = "R2 버킷 이름"
+```
+
+선택적으로 객체 이름 앞에 경로를 붙이려면 `R2_PREFIX`도 설정할 수 있습니다.
+
+2. 서버를 먼저 실행합니다.
 
 ```powershell
 dotnet run --project .\SyncServer\Planner.SyncServer.csproj
 ```
 
-2. 컴퓨터 프로그램을 실행합니다.
+3. 컴퓨터 프로그램을 실행합니다.
 
 ```powershell
 dotnet run --project .\DesktopApp\Planner.Desktop.csproj
 ```
 
-3. Android Studio에서 `AndroidApp` 폴더를 열고 핸드폰 앱을 실행합니다.
+4. Android Studio에서 `AndroidApp` 폴더를 열고 핸드폰 앱을 실행합니다.
+
+서버는 `notes.json`과 `calendar-todos.json` 객체를 R2 버킷에 저장합니다. 기존 서버 로컬 `data` 폴더에 JSON 파일이 있고 R2에 같은 객체가 없으면 서버 시작 시 해당 파일을 R2로 한 번 옮깁니다. R2에 객체가 이미 있으면 그 데이터를 유지합니다.
 
 핸드폰에서 실제 기기로 테스트할 때는 `AndroidApp/app/src/main/java/com/example/planner/core/network/NetworkConfig.kt`의 서버 주소가 현재 PC의 Wi-Fi IPv4 주소와 맞아야 합니다.
 
@@ -40,7 +55,8 @@ Planner/
 ├─ SyncServer/                 공통 동기화 서버
 │  ├─ Models/                  서버가 저장하는 데이터 모양
 │  ├─ Dtos/                    앱에서 서버로 보내는 데이터 모양
-│  ├─ Repositories/            JSON 파일 저장 담당
+│  ├─ Repositories/            메모·일정 저장 담당
+│  ├─ Storage/                 Cloudflare R2 저장소
 │  └─ Endpoints/               HTTP 주소 담당
 ├─ DesktopApp/                 C# WPF 컴퓨터 프로그램
 │  ├─ Shell/                   메인 화면 연결용 코드
@@ -67,7 +83,7 @@ Planner/
 | PUT | `/api/calendar-todos/{id}` | 할 일 수정 |
 | DELETE | `/api/calendar-todos/{id}` | 할 일 삭제 |
 
-저장 파일은 서버의 `data/calendar-todos.json`입니다.
+저장 객체는 설정한 R2 버킷의 `calendar-todos.json`입니다.
 
 컴퓨터 프로그램에는 `메모` 탭과 `캘린더` 탭이 있습니다.  
 핸드폰 앱에는 위쪽의 `메모`, `캘린더` 버튼으로 화면을 전환합니다.

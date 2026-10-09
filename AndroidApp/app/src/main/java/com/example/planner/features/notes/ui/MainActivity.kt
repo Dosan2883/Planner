@@ -14,6 +14,7 @@ import com.example.planner.features.calendarTodos.dday.ui.DdaySubtaskAdapter
 import com.example.planner.features.calendarTodos.ui.CalendarTodoAdapter
 import com.example.planner.features.calendarTodos.ui.CalendarTodosViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 class MainActivity : AppCompatActivity() {
@@ -86,8 +87,9 @@ class MainActivity : AppCompatActivity() {
             val text = calendarTodoInput.text?.toString().orEmpty()
             val time = calendarTodoTimeInput.text?.toString().orEmpty()
             if (text.isNotBlank()) {
-                calendarViewModel.add(text, time)
-                calendarTodoInput.text?.clear()
+                calendarViewModel.add(text, time) {
+                    if (calendarTodoInput.text?.toString() == text) calendarTodoInput.text?.clear()
+                }
             }
         }
         addSubtaskButton.setOnClickListener {
@@ -95,8 +97,9 @@ class MainActivity : AppCompatActivity() {
             val date = subtaskDateInput.text?.toString().orEmpty()
             val time = subtaskTimeInput.text?.toString().orEmpty()
             if (text.isNotBlank()) {
-                calendarViewModel.addSubtask(text, date, time)
-                subtaskInput.text?.clear()
+                calendarViewModel.addSubtask(text, date, time) {
+                    if (subtaskInput.text?.toString() == text) subtaskInput.text?.clear()
+                }
             }
         }
         calendarRefreshButton.setOnClickListener { calendarViewModel.refresh() }
@@ -118,6 +121,12 @@ class MainActivity : AppCompatActivity() {
     private fun observeCalendar() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    while (true) {
+                        delay(15_000)
+                        calendarViewModel.refresh()
+                    }
+                }
                 calendarViewModel.state.collect { state ->
                     calendarAdapter.submitList(state.todos)
                     ddayAdapter.submitList(state.upcomingTodos)

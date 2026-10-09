@@ -1,20 +1,17 @@
 using System.Text.Json;
 using Planner.SyncServer.Models;
+using Planner.SyncServer.Storage;
 
 namespace Planner.SyncServer.Repositories;
 
 public sealed class JsonNoteRepository : INoteRepository
 {
-    private readonly string _filePath;
+    private const string ObjectKey = "notes.json";
+    private readonly IR2ObjectStore _objectStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
-    public JsonNoteRepository(IWebHostEnvironment environment)
-    {
-        var dataDirectory = Path.Combine(environment.ContentRootPath, "data");
-        Directory.CreateDirectory(dataDirectory);
-        _filePath = Path.Combine(dataDirectory, "notes.json");
-    }
+    public JsonNoteRepository(IR2ObjectStore objectStore) => _objectStore = objectStore;
 
     public async Task<IReadOnlyList<Note>> GetAllAsync()
     {
@@ -90,15 +87,14 @@ public sealed class JsonNoteRepository : INoteRepository
 
     private async Task<List<Note>> ReadAsync()
     {
-        if (!File.Exists(_filePath)) return [];
-        await using var stream = File.OpenRead(_filePath);
-        return await JsonSerializer.DeserializeAsync<List<Note>>(stream, _jsonOptions) ?? [];
+        var content = await _objectStore.GetAsync(ObjectKey);
+        return content is null
+            ? []
+            : JsonSerializer.Deserialize<List<Note>>(content, _jsonOptions) ?? [];
     }
 
     private async Task WriteAsync(List<Note> notes)
     {
-        await using var stream = File.Create(_filePath);
-        await JsonSerializer.SerializeAsync(stream, notes, _jsonOptions);
+        await _objectStore.PutAsync(ObjectKey, JsonSerializer.Serialize(notes, _jsonOptions));
     }
 }
-

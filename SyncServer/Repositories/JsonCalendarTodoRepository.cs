@@ -1,20 +1,17 @@
 using System.Text.Json;
 using Planner.SyncServer.Models;
+using Planner.SyncServer.Storage;
 
 namespace Planner.SyncServer.Repositories;
 
 public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
 {
-    private readonly string _filePath;
+    private const string ObjectKey = "calendar-todos.json";
+    private readonly IR2ObjectStore _objectStore;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
 
-    public JsonCalendarTodoRepository(IWebHostEnvironment environment)
-    {
-        var dataDirectory = Path.Combine(environment.ContentRootPath, "data");
-        Directory.CreateDirectory(dataDirectory);
-        _filePath = Path.Combine(dataDirectory, "calendar-todos.json");
-    }
+    public JsonCalendarTodoRepository(IR2ObjectStore objectStore) => _objectStore = objectStore;
 
     public async Task<IReadOnlyList<CalendarTodo>> GetAllAsync()
     {
@@ -226,9 +223,9 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
 
     private async Task<List<CalendarTodo>> ReadAsync()
     {
-        if (!File.Exists(_filePath)) return [];
-        await using var stream = File.OpenRead(_filePath);
-        var todos = await JsonSerializer.DeserializeAsync<List<CalendarTodo>>(stream, _jsonOptions) ?? [];
+        var content = await _objectStore.GetAsync(ObjectKey);
+        if (content is null) return [];
+        var todos = JsonSerializer.Deserialize<List<CalendarTodo>>(content, _jsonOptions) ?? [];
 
         foreach (var todo in todos)
         {
@@ -242,7 +239,6 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
 
     private async Task WriteAsync(List<CalendarTodo> todos)
     {
-        await using var stream = File.Create(_filePath);
-        await JsonSerializer.SerializeAsync(stream, todos, _jsonOptions);
+        await _objectStore.PutAsync(ObjectKey, JsonSerializer.Serialize(todos, _jsonOptions));
     }
 }

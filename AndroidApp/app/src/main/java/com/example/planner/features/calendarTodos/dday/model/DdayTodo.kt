@@ -28,6 +28,7 @@ data class DdayTodo(
                 isCompleted = todo.isCompleted,
                 subtasks = todo.subtasks
                     .map { DdaySubtask.from(todo.id, it) }
+                    .filter { !LocalDate.parse(it.dueDate).isBefore(today) }
                     .sortedWith(compareBy<DdaySubtask> { it.dueDate }.thenBy { it.dueTime })
             )
         }

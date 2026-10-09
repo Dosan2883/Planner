@@ -19,6 +19,7 @@ class CalendarTodosViewModel(
     private val repository: CalendarTodoRepository = CalendarTodoRepository()
 ) : ViewModel() {
     private val _state = MutableStateFlow(CalendarTodosUiState())
+    private var loadVersion = 0
     val state: StateFlow<CalendarTodosUiState> = _state.asStateFlow()
 
     init { refresh() }
@@ -34,6 +35,7 @@ class CalendarTodosViewModel(
     }
 
     fun refresh() = runTask {
+        val version = ++loadVersion
         val selectedDate = _state.value.selectedDate
         val todos = repository.getByDate(selectedDate)
         val upcomingTodos = repository.getAll()
@@ -42,6 +44,9 @@ class CalendarTodosViewModel(
         val selectedId = _state.value.selectedDdayTodoId
             ?.takeIf { id -> upcomingTodos.any { it.id == id } }
             ?: upcomingTodos.firstOrNull()?.id
+        if (version != loadVersion || selectedDate != _state.value.selectedDate) {
+            return@runTask _state.value.copy(isLoading = false)
+        }
         _state.value.copy(
             todos = todos,
             upcomingTodos = upcomingTodos,
@@ -51,14 +56,19 @@ class CalendarTodosViewModel(
         )
     }
 
-    fun add(text: String, timeText: String) {
+    fun add(text: String, timeText: String, onSaved: () -> Unit = {}) {
         if (text.isBlank()) return
         val dueTime = parseTime(timeText) ?: return showValidationError(
             "큰 할 일 시간은 HH:mm 형식으로 입력해 주세요."
         )
         runTask {
+            val version = ++loadVersion
             val selectedDate = _state.value.selectedDate
             val todo = repository.add(selectedDate, text, dueTime)
+            onSaved()
+            if (version != loadVersion || selectedDate != _state.value.selectedDate) {
+                return@runTask _state.value.copy(isLoading = false)
+            }
             val newDdayTodo = DdayTodo.from(todo)
             val upcomingTodos = (_state.value.upcomingTodos + listOfNotNull(newDdayTodo))
                 .sortedWith(compareBy<DdayTodo> { it.date }.thenBy { it.dueTime })
@@ -73,7 +83,7 @@ class CalendarTodosViewModel(
         }
     }
 
-    fun addSubtask(text: String, dateText: String, timeText: String) {
+    fun addSubtask(text: String, dateText: String, timeText: String, onSaved: () -> Unit = {}) {
         if (text.isBlank()) return
         val parent = _state.value.selectedDdayTodo
             ?: return showValidationError("먼저 큰 할 일을 선택해 주세요.")
@@ -96,6 +106,7 @@ class CalendarTodosViewModel(
 
         runTask {
             val updated = repository.addSubtask(parent.id, text, dueDate, dueTime)
+            onSaved()
             applyUpdatedTodo(updated, "세부 할 일을 저장했습니다.")
         }
     }

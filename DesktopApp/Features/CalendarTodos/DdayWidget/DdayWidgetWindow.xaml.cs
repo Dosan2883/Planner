@@ -11,6 +11,9 @@ public partial class DdayWidgetWindow : Window
     {
         _showPlanner = showPlanner;
         InitializeComponent();
+        var workArea = SystemParameters.WorkArea;
+        Left = Math.Max(workArea.Left, workArea.Right - Width - 20);
+        Top = workArea.Top + 20;
     }
 
     private void Title_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
