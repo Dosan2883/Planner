@@ -2,6 +2,7 @@ package com.example.planner.features.calendarTodos.dday.model
 
 import com.example.planner.features.calendarTodos.model.CalendarSubtask
 
+// D-Day 화면에서 사용할 부모 할 일 ID와 세부 일정 표시 정보를 보관합니다.
 data class DdaySubtask(
     val parentId: String,
     val id: String,
@@ -11,6 +12,7 @@ data class DdaySubtask(
     val isCompleted: Boolean
 ) {
     companion object {
+        // API 모델의 세부 일정을 표시용 D-Day 모델로 변환합니다.
         fun from(parentId: String, subtask: CalendarSubtask) = DdaySubtask(
             parentId = parentId,
             id = subtask.id,

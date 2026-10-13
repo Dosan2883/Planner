@@ -1,5 +1,6 @@
 package com.example.planner.features.calendarTodos.model
 
+// 서버와 주고받는 큰 할 일 및 그 하위 세부 일정의 원본 데이터입니다.
 data class CalendarTodo(
     val id: String,
     val date: String,

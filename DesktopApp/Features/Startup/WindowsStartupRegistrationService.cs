@@ -11,6 +11,7 @@ public sealed class WindowsStartupRegistrationService : IStartupRegistrationServ
     private const string ValueName = "PlannerDesktop";
     private readonly string _startupCommand = BuildStartupCommand();
 
+    // 현재 사용자 Run 레지스트리에 앱 실행 명령이 등록되어 있는지 확인합니다.
     public bool IsEnabled
     {
         get
@@ -36,6 +37,7 @@ public sealed class WindowsStartupRegistrationService : IStartupRegistrationServ
         }
     }
 
+    // Windows 로그인 시 자동 실행하도록 등록하거나 기존 등록을 제거합니다.
     public bool SetEnabled(bool enabled)
     {
         try
@@ -64,12 +66,14 @@ public sealed class WindowsStartupRegistrationService : IStartupRegistrationServ
         }
     }
 
+    // 자동 실행 항목이 실제로 남아 있는지 확인해 제거 결과를 검증합니다.
     private bool HasRegisteredValue()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
         return key?.GetValue(ValueName) is not null;
     }
 
+    // 앱 호스트 또는 dotnet 실행 방식에 맞춰 Windows 시작 프로그램에 저장할 명령을 구성합니다.
     private static string BuildStartupCommand()
     {
         var assemblyPath = Assembly.GetEntryAssembly()?.Location;
@@ -93,5 +97,6 @@ public sealed class WindowsStartupRegistrationService : IStartupRegistrationServ
         return Quote(processPath);
     }
 
+    // 경로에 공백이 있어도 하나의 실행 인수로 처리되도록 따옴표로 감쌉니다.
     private static string Quote(string path) => $"\"{path}\"";
 }

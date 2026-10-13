@@ -1,5 +1,6 @@
 namespace Planner.SyncServer.Models;
 
+// 서버가 보관하는 큰 할 일과 그 아래 세부 일정 데이터입니다.
 public sealed class CalendarTodo
 {
     public Guid Id { get; set; }

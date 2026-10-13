@@ -23,6 +23,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
+            <!-- 제목 드래그, 항상 위 고정, 닫기 버튼을 제공하는 위젯 헤더입니다. -->
             <Grid Margin="14,12,10,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -50,6 +51,7 @@
                         Click="CloseButton_Click" />
             </Grid>
 
+            <!-- 다가오는 큰 할 일과 완료 상태, 각 항목의 세부 일정 목록입니다. -->
             <ListBox Grid.Row="1"
                      ItemsSource="{Binding UpcomingTodos}"
                      SelectedItem="{Binding SelectedDdayTodo}"
@@ -148,6 +150,7 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
+            <!-- 선택한 큰 할 일에 날짜와 마감 시각을 지정해 세부 일정을 추가합니다. -->
             <Border Grid.Row="2"
                     Margin="12,5"
                     Padding="10"
@@ -185,6 +188,7 @@
                 </StackPanel>
             </Border>
 
+            <!-- 플래너 열기·새로고침과 지난 일정 제외 안내를 표시합니다. -->
             <DockPanel Grid.Row="3" Margin="14,7,14,14">
                 <StackPanel Orientation="Horizontal"
                             DockPanel.Dock="Right">

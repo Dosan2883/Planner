@@ -1,0 +1,314 @@
+* { box-sizing: border-box; }
+
+/* 화면 전체를 앱 창에 맞추고, 달력만 가로 스크롤을 허용합니다. */
+html, body, #viewport {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: transparent;
+  color: #111827;
+  font-family: Inter, "Segoe UI", "Malgun Gothic", sans-serif;
+  user-select: none;
+}
+
+#viewport { position: relative; }
+#viewport.calendar-viewport { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: #b0c5df transparent; }
+#viewport.settings-viewport { overflow-x: hidden; overflow-y: hidden; }
+#viewport.calendar-viewport::-webkit-scrollbar { height: 6px; }
+#viewport.calendar-viewport::-webkit-scrollbar-track { background: transparent; }
+#viewport.calendar-viewport::-webkit-scrollbar-thumb { border-radius: 6px; background: #b0c5df; }
+#window-controls-overlay { position: fixed; z-index: 200; inset: 0; pointer-events: none; }
+.calendar-overlay { position: absolute; inset: 0; pointer-events: none; }
+.calendar-overlay .round-button { pointer-events: auto; }
+
+#scene {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
+}
+
+/* 홈·달력·메모·설정 페이지의 기본 배치와 공통 자산 표시 규칙입니다. */
+button { font: inherit; }
+img { display: block; object-fit: fill; pointer-events: none; }
+
+.home-page, .calendar-page, .memo-page, .settings-page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.home-page {
+  border-radius: 14px;
+  background: #faf8f1;
+}
+
+.home-title {
+  position: absolute;
+  left: 31px;
+  top: 50px;
+  color: #050505;
+  font-size: 48px;
+  font-weight: 400;
+  line-height: 56px;
+  white-space: nowrap;
+}
+
+.home-tile {
+  position: absolute;
+  top: 179px;
+  display: block;
+  border: 0;
+  border-radius: 16px;
+  color: #344052;
+  cursor: pointer;
+}
+
+.calendar-tile {
+  left: 23px;
+  width: 225px;
+  height: 344px;
+  background: #dce8f5;
+}
+
+.memo-tile {
+  left: 288px;
+  width: 222px;
+  height: 344px;
+  background: #b0c5df;
+}
+
+.tile-label {
+  position: absolute;
+  top: 25px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 58px;
+  font-weight: 600;
+  line-height: 70px;
+}
+.calendar-tile .tile-label { left: 24px; top: 29px; width: auto; text-align: left; font-size: 64px; font-weight: 400; line-height: normal; }
+.memo-tile .tile-label { left: 52px; top: 28px; width: auto; text-align: left; font-size: 64px; font-weight: 400; line-height: normal; }
+
+.calendar-icon {
+  position: absolute;
+  left: 58px;
+  top: 207px;
+  width: 106px;
+  height: 102px;
+}
+.calendar-logo-image { position: absolute; inset: 0; width: 106px; height: 102px; object-fit: contain; }
+
+.memo-icon { position: absolute; left: 80px; top: 217px; width: 61px; height: 75px; }
+.memo-paper { position: absolute; inset: 0; width: 61px; height: 75px; }
+.memo-rule { position: absolute; left: 12px; width: 37px; height: 4px; }
+.rule-one { top: 38px; }
+.rule-two { top: 57px; }
+.rule-three { top: 48px; }
+
+.settings-tile {
+  position: absolute;
+  left: 23px;
+  top: 563px;
+  width: 487px;
+  height: 144px;
+  border-radius: 16px;
+  background: #b0c5df;
+  color: #344052;
+  font-size: 64px;
+  font-weight: 400;
+  line-height: normal;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.settings-tile span { position: absolute; left: 54px; top: 33px; }
+.settings-icon { position: absolute; left: 326px; top: 25px; width: 99px; height: 93.323px; }
+
+/* 앱 공통 창 제어, 페이지 이동 버튼, 전환 효과의 스타일입니다. */
+.window-controls {
+  position: absolute;
+  z-index: 100;
+  top: 10px;
+  right: 19px;
+  width: 101px;
+  height: 23px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  pointer-events: auto;
+}
+.window-controls button { position: relative; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.home-tile, .settings-tile, .round-button, .settings-category, .window-controls button {
+  transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease, filter 150ms ease;
+}
+.home-tile:hover, .settings-tile:hover { filter: brightness(0.97); transform: translateY(-2px); }
+.round-button:hover { background-color: #cbdced; box-shadow: 0 3px 8px #34405224; }
+.settings-category:hover { background-color: #f4f0e7; }
+.window-controls button:hover { border-radius: 5px; background-color: #dce8f580; }
+.home-tile:active, .settings-tile:active, .round-button:active, .settings-category:active { transform: scale(0.98); }
+.minimize-control { width: 22px; height: 20px; }
+.minimize-control span { position: absolute; left: 50%; top: 50%; width: 16.5px; height: 0.75px; background: #111827; transform: translate(-50%, -50%); }
+.maximize-control { position: relative; width: 20px; height: 20px; border: 0 !important; border-radius: 0; }
+.maximize-control::before { content: ""; position: absolute; left: 50%; top: 50%; width: 13.5px; height: 13.5px; border: 0.75px solid #000; border-radius: 2.25px; transform: translate(-50%, -50%); }
+.close-control { width: 19px; height: 19px; }
+.close-diagonal { position: absolute; left: 50%; top: 50%; width: 19.5px; height: 0.75px; transform: translate(-50%, -50%) rotate(45deg); }
+.close-diagonal.reverse { transform: translate(-50%, -50%) rotate(-45deg); }
+.calendar-overlay .calendar-back-pinned { position: absolute; left: calc(42px * var(--calendar-scale)); top: calc(40px * var(--calendar-scale)); width: calc(48px * var(--calendar-scale)); height: calc(48px * var(--calendar-scale)); border-radius: 50%; }
+.calendar-overlay .calendar-back-pinned img { width: calc(20px * var(--calendar-scale)); height: calc(20px * var(--calendar-scale)); }
+
+/* 달력 목업의 월 이동, 요일, 날짜 셀, D-Day 영역을 배치합니다. */
+.calendar-page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1696px;
+  height: 1112px;
+  transform-origin: top left;
+  border: 1px solid #e5e7eb;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 12px 32px #00000014;
+  color: #111827;
+}
+.round-button {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #dce8f5;
+  cursor: pointer;
+}
+.round-button img { width: 20px; height: 20px; }
+.calendar-back { left: 42px; top: 40px; z-index: 2; }
+.month-title { position: absolute; inset: 0 0 auto; height: 118px; }
+.month-title > button:first-child { left: 720px; top: 40px; z-index: 2; }
+.month-title > button:last-child { left: 928px; top: 40px; z-index: 2; }
+.month-title > div { position: absolute; left: 814px; top: 40px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.month-title strong { font-size: 36px; line-height: 43px; }
+.month-title span { color: #6b7280; font-size: 18px; line-height: 22px; }
+.weekdays { position: absolute; left: 40px; top: 118px; width: 1616px; height: 33px; display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; color: #6b7280; font-size: 14px; font-weight: 600; }
+.calendar-grid { position: absolute; left: 40px; top: 151px; width: 1616px; display: flex; flex-direction: column; gap: 12px; }
+.week-row { height: 100px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+.date-cell { padding: 12px; border-radius: 12px; background: #f4f5f4; font-size: 16px; font-weight: 500; }
+.date-cell.outside-month { color: #9ca3af; background: #f9fafb; }
+.date-cell.highlight-blue { background: #cbdced; }
+.date-cell.highlight-peach { background: #f2c9ae; }
+.calendar-divider { position: absolute; left: 0; top: 739px; width: 1696px; height: 1px; }
+.dday-label { position: absolute; left: 13px; top: 760px; color: #000; font-size: 32px; line-height: 40px; }
+.calendar-plus { position: absolute; left: 1540.6px; top: 973.7px; width: 85px; height: 85px; overflow: visible; }
+.calendar-plus-image { position: absolute; left: -5px; top: -5px; width: 101px; height: 101px; }
+
+/* 메모 목업의 제목·예시 항목·추가 버튼 위치를 지정합니다. */
+.memo-page {
+  border-radius: 26px;
+  background: #fff;
+  color: #000;
+}
+.memo-back { left: 36px; top: 100px; z-index: 2; }
+.memo-header-divider { position: absolute; left: 0; top: 72px; width: 100%; height: 1px; background: #e8e4db; }
+.memo-page h1 { position: absolute; left: 60px; top: 163px; margin: 0; font-size: 75px; font-weight: 700; line-height: 1.2; }
+.memo-page .memo-first-date, .memo-page .memo-second-date { position: absolute; left: 60px; font-size: 20px; line-height: 24px; }
+.memo-first-date { top: 273px; }
+.memo-second-date { top: 581px; }
+.memo-page p { position: absolute; left: 60px; margin: 0; font-size: 48px; line-height: 62px; }
+.memo-first { top: 297px; }
+.memo-second { top: 605px; }
+.memo-divider { position: absolute; left: 41px; top: 575px; width: 800px; height: 1px; }
+.memo-plus { position: absolute; left: 756px; top: 1127px; width: 85px; height: 85px; }
+
+/* 설정 화면의 접이식 카테고리 메뉴와 스크롤 가능한 설정 카드입니다. */
+.settings-page {
+  display: flex;
+  gap: 16.5px;
+  padding: 225px 24px 37.5px;
+  border-radius: 26px;
+  background: #faf8f1;
+  color: #344052;
+  overflow: hidden;
+}
+.settings-sidebar {
+  position: absolute;
+  z-index: 31;
+  left: 24px;
+  top: 225px;
+  width: 520.65px;
+  max-height: calc(100% - 262.5px);
+  display: flex;
+  flex-direction: column;
+  gap: 22.1px;
+  padding: 26px;
+  border-radius: 32.5px;
+  background: #f1ece2;
+  box-shadow: 0 5.2px 7.8px #0000000d;
+  overflow-y: auto;
+  transform: translateX(calc(-100% + 23.4px));
+  visibility: hidden;
+  transition: transform 180ms ease, visibility 0s linear 180ms;
+}
+.settings-category-trigger {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  top: 225px;
+  width: 31.2px;
+  height: min(850px, calc(100% - 262.5px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.settings-category-trigger::before { content: ""; position: absolute; left: 0; top: 50%; width: 15.6px; height: 78px; border-radius: 0 18.2px 18.2px 0; background: #91b5d9; transform: translateY(-50%); }
+.settings-category-trigger::after { content: ""; position: absolute; left: 5.2px; top: 50%; width: 7.8px; height: 7.8px; border-top: 2.6px solid #fff; border-right: 2.6px solid #fff; transform: translateY(-50%) rotate(45deg); }
+.settings-category-trigger:hover + .settings-sidebar,
+.settings-category-trigger:focus-visible + .settings-sidebar,
+.settings-sidebar:hover,
+.settings-sidebar:has(.settings-category:focus-visible) {
+  transform: translateX(0);
+  visibility: visible;
+  transition-delay: 0s;
+}
+.settings-sidebar h2 { margin: 0; padding: 0; font-size: 36.4px; line-height: 44.2px; font-weight: 700; }
+.settings-category { height: 83.2px; min-height: 83.2px; padding: 20.8px; border: 1.3px solid #e8e4db; border-radius: 24.7px; background: #fffcf7; color: #344052; font-size: 32.5px; line-height: 39px; font-weight: 600; white-space: nowrap; }
+.settings-category.active { border-color: transparent; background: #f4f0e7; font-weight: 700; }
+.settings-content { flex: 1 1 100%; width: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 39px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #b0c5df transparent; }
+.settings-content > h1 { margin: 0; font-size: 84.24px; line-height: 1.2; font-weight: 700; }
+.settings-back { left: 45px; top: 132.5px; z-index: 32; width: 78px; height: 78px; }
+.settings-header-divider { position: absolute; left: 0; top: 107.5px; width: 100%; height: 1.25px; background: #e8e4db; }
+.settings-section { display: flex; flex-direction: column; gap: 21.84px; }
+.settings-section > h2 { margin: 0; padding: 18.72px 31.2px; border-radius: 17.16px; background: #f4f0e7; color: #344052; font-size: 46.8px; line-height: 56.16px; font-weight: 700; }
+.settings-card { display: flex; flex-direction: column; gap: 21.84px; padding: 39px 46.8px; border-radius: 34.32px; background: #fffcf7; box-shadow: 0 6.24px 9.36px #0000000d; }
+.settings-row { min-height: 67.08px; display: flex; align-items: center; justify-content: space-between; gap: 21.84px; color: #344052; font-size: 39.78px; line-height: 47.58px; }
+.settings-row.compact { min-height: 49.92px; }
+.settings-value { display: flex; align-items: center; gap: 11.7px; color: #637b96; }
+.settings-toggle { flex: 0 0 112.32px; width: 112.32px; height: 67.08px; object-fit: contain; }
+.settings-chevron { width: 39px; height: 39px; object-fit: contain; }
+.settings-divider { height: 1.95px; background: #e8e4db; }
+.settings-actions { width: 100%; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 21.84px; padding-top: 0; }
+.settings-actions.vertical { flex-direction: column; align-items: stretch; padding-top: 0; }
+.settings-action { width: 100%; height: 112.32px; min-height: 112.32px; padding: 26.52px 31.2px; border: 1.56px solid #e8e4db; border-radius: 29.64px; background: #91b5d9; color: #344052; font-size: 39.78px; line-height: 47.58px; font-weight: 600; cursor: default; }
+.settings-action.danger { background: #f05a5a; color: #344052; }
+.settings-content::-webkit-scrollbar, .settings-sidebar::-webkit-scrollbar { width: 9.36px; }
+.settings-content::-webkit-scrollbar-track, .settings-sidebar::-webkit-scrollbar-track { background: transparent; }
+.settings-content::-webkit-scrollbar-thumb, .settings-sidebar::-webkit-scrollbar-thumb { border-radius: 6px; background: #b0c5df; }
+
+/* 설정 버튼의 정렬과 페이지 진입·접근성 애니메이션을 조정합니다. */
+.settings-category { display: block; width: 100%; text-align: left; cursor: pointer; }
+.settings-back img { width: 33.8px; height: 33.8px; }
+
+.page-enter > * { animation: page-enter 180ms ease-out both; }
+@keyframes page-enter { from { opacity: 0.65; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

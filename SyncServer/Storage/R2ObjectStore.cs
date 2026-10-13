@@ -3,12 +3,14 @@ using Amazon.S3.Model;
 
 namespace Planner.SyncServer.Storage;
 
+// S3 호환 API를 통해 Cloudflare R2 객체를 UTF-8 텍스트로 읽고 씁니다.
 public sealed class R2ObjectStore : IR2ObjectStore, IDisposable
 {
     private readonly IAmazonS3 _client;
     private readonly string _bucket;
     private readonly string _prefix;
 
+    // 필수 R2 환경 설정으로 S3 호환 클라이언트를 초기화합니다.
     public R2ObjectStore(IConfiguration configuration)
     {
         var accountId = Required(configuration, "R2_ACCOUNT_ID");
@@ -25,6 +27,7 @@ public sealed class R2ObjectStore : IR2ObjectStore, IDisposable
         });
     }
 
+    // 객체 본문을 읽고 객체가 없을 때만 null을 반환합니다.
     public async Task<string?> GetAsync(string key, CancellationToken cancellationToken = default)
     {
         try
@@ -45,6 +48,7 @@ public sealed class R2ObjectStore : IR2ObjectStore, IDisposable
         }
     }
 
+    // 문자열 데이터를 UTF-8 JSON 콘텐츠로 지정해 버킷에 기록합니다.
     public async Task PutAsync(string key, string content, CancellationToken cancellationToken = default)
     {
         await using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content));
@@ -59,9 +63,11 @@ public sealed class R2ObjectStore : IR2ObjectStore, IDisposable
 
     public void Dispose() => _client.Dispose();
 
+    // 선택한 접두사를 객체 키 앞에 붙여 저장 경로를 구성합니다.
     private string GetKey(string key) =>
         string.IsNullOrEmpty(_prefix) ? key : $"{_prefix}/{key}";
 
+    // 설정이 없으면 필요한 환경 변수 이름을 알려 주며 서버 시작을 중단합니다.
     private static string Required(IConfiguration configuration, string name) =>
         configuration[name] is { Length: > 0 } value
             ? value

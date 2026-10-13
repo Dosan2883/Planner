@@ -15,8 +15,10 @@ class NotesViewModel(
     private val _state = MutableStateFlow(NotesUiState())
     val state: StateFlow<NotesUiState> = _state.asStateFlow()
 
+    // 화면 진입 시 메모 목록을 동기화합니다.
     init { refresh() }
 
+    // 서버에서 메모를 가져와 목록과 동기화 상태를 갱신합니다.
     fun refresh() = runTask {
         val notes = repository.getAll()
         _state.value.copy(
@@ -26,6 +28,7 @@ class NotesViewModel(
         )
     }
 
+    // 빈 입력은 건너뛰고 메모를 서버에 저장한 뒤 목록 맨 앞에 표시합니다.
     fun add(text: String) {
         if (text.isBlank()) return
         runTask {
@@ -38,6 +41,7 @@ class NotesViewModel(
         }
     }
 
+    // 선택한 메모를 서버에서 삭제하고 화면 상태에서 제거합니다.
     fun delete(note: Note) = runTask {
         repository.delete(note.id)
         _state.value.copy(
@@ -47,6 +51,7 @@ class NotesViewModel(
         )
     }
 
+    // 비동기 메모 작업의 진행 표시와 서버 오류 메시지를 공통 처리합니다.
     private fun runTask(task: suspend () -> NotesUiState) {
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)

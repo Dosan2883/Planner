@@ -49,6 +49,7 @@ public sealed class NotesViewModel : ObservableObject
         private set => SetProperty(ref _statusMessage, value);
     }
 
+    // 서버 메모를 최신 수정 순으로 읽어 바인딩 목록에 교체합니다.
     public async Task LoadAsync()
     {
         await RunSafelyAsync(async () =>
@@ -60,6 +61,7 @@ public sealed class NotesViewModel : ObservableObject
         });
     }
 
+    // 입력 메모를 저장한 뒤 목록 맨 앞에 표시하고 입력란을 비웁니다.
     private async Task AddAsync()
     {
         await RunSafelyAsync(async () =>
@@ -71,6 +73,7 @@ public sealed class NotesViewModel : ObservableObject
         });
     }
 
+    // 선택한 메모를 서버와 현재 화면 목록에서 삭제합니다.
     private async Task DeleteAsync()
     {
         if (SelectedNote is null) return;
@@ -84,6 +87,7 @@ public sealed class NotesViewModel : ObservableObject
         });
     }
 
+    // 동기화 중 상태를 표시하고 통신 오류를 상태 메시지로 바꿉니다.
     private async Task RunSafelyAsync(Func<Task> action)
     {
         try

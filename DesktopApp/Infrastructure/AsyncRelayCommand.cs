@@ -16,8 +16,10 @@ public sealed class AsyncRelayCommand : ICommand
 
     public event EventHandler? CanExecuteChanged;
 
+    // 실행 중 중복 입력을 막고, 화면 조건까지 만족할 때만 명령을 활성화합니다.
     public bool CanExecute(object? parameter) => !_isRunning && (_canExecute?.Invoke() ?? true);
 
+    // 비동기 작업 전후에 명령 활성 상태를 갱신해 중복 실행을 방지합니다.
     public async void Execute(object? parameter)
     {
         if (!CanExecute(parameter)) return;

@@ -6,12 +6,14 @@ namespace Planner.Desktop.Features.CalendarTodos.Services;
 
 public sealed class CalendarTodoApiClient(HttpClient httpClient) : ICalendarTodoApiClient
 {
+    // 전체 할 일과 날짜별 할 일을 조회하고 JSON 응답을 모델로 변환합니다.
     public async Task<IReadOnlyList<CalendarTodo>> GetAllAsync() =>
         await httpClient.GetFromJsonAsync<List<CalendarTodo>>("api/calendar-todos") ?? [];
 
     public async Task<IReadOnlyList<CalendarTodo>> GetByDateAsync(DateOnly date) =>
         await httpClient.GetFromJsonAsync<List<CalendarTodo>>($"api/calendar-todos?date={date:yyyy-MM-dd}") ?? [];
 
+    // 큰 할 일 생성 및 완료 상태 변경 요청을 보냅니다.
     public async Task<CalendarTodo> AddAsync(DateOnly date, string text, TimeOnly dueTime)
     {
         var response = await httpClient.PostAsJsonAsync("api/calendar-todos", new { date, text, dueTime });
@@ -28,6 +30,7 @@ public sealed class CalendarTodoApiClient(HttpClient httpClient) : ICalendarTodo
         return (await response.Content.ReadFromJsonAsync<CalendarTodo>())!;
     }
 
+    // 큰 할 일에 세부 할 일을 추가하거나 해당 항목의 완료 상태를 변경합니다.
     public async Task<CalendarTodo> AddSubtaskAsync(
         Guid todoId,
         string text,
@@ -53,6 +56,7 @@ public sealed class CalendarTodoApiClient(HttpClient httpClient) : ICalendarTodo
         return (await response.Content.ReadFromJsonAsync<CalendarTodo>())!;
     }
 
+    // 세부 할 일 또는 큰 할 일을 서버에서 삭제합니다.
     public async Task DeleteSubtaskAsync(Guid todoId, Guid subtaskId)
     {
         var response = await httpClient.DeleteAsync(

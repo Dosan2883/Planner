@@ -10,6 +10,7 @@ public sealed class DdayWidgetService : IDdayWidgetService
     private bool _openOnStartup;
     private DdayWidgetWindow? _window;
 
+    // 위젯 표시 설정을 불러와 한 개의 바탕화면 위젯 창을 관리합니다.
     public DdayWidgetService(Action? showPlanner = null)
     {
         _showPlanner = showPlanner;
@@ -17,6 +18,7 @@ public sealed class DdayWidgetService : IDdayWidgetService
         _openOnStartup = _settingsStore.Load().OpenOnStartup;
     }
 
+    // 위젯을 Windows 시작 시 열지 여부를 설정 파일에 저장합니다.
     public bool OpenOnStartup
     {
         get => _openOnStartup;
@@ -29,6 +31,7 @@ public sealed class DdayWidgetService : IDdayWidgetService
         }
     }
 
+    // 위젯 창이 없으면 만들고, 이미 있으면 최소화 상태를 해제해 앞으로 가져옵니다.
     public void Show(CalendarTodosViewModel viewModel)
     {
         if (_window is null)

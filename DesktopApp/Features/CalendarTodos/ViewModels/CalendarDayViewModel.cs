@@ -8,6 +8,7 @@ public sealed class CalendarDayViewModel : ObservableObject
 {
     private bool _isSelected;
 
+    // 날짜가 이번 달·오늘·주말 중 어디에 해당하는지 계산해 달력 셀 상태로 제공합니다.
     public CalendarDayViewModel(DateOnly date, DateOnly displayMonth, DateOnly today)
     {
         Date = date;

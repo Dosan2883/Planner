@@ -5,13 +5,16 @@ namespace Planner.SyncServer.Endpoints;
 
 public static class NoteEndpoints
 {
+    // 메모 목록 조회, 생성, 수정, 삭제 경로를 등록합니다.
     public static IEndpointRouteBuilder MapNoteEndpoints(this IEndpointRouteBuilder routes)
     {
         var notes = routes.MapGroup("/api/notes");
 
+        // 저장된 메모 전체를 최신 수정 순으로 조회합니다.
         notes.MapGet("/", async (INoteRepository repository) =>
             Results.Ok(await repository.GetAllAsync()));
 
+        // 빈 내용은 거부하고 새 메모를 생성합니다.
         notes.MapPost("/", async (SaveNoteRequest request, INoteRepository repository) =>
         {
             if (string.IsNullOrWhiteSpace(request.Text))
@@ -21,6 +24,7 @@ public static class NoteEndpoints
             return Results.Created($"/api/notes/{note.Id}", note);
         });
 
+        // 기존 메모의 내용을 갱신하고 ID가 없으면 찾을 수 없음으로 응답합니다.
         notes.MapPut("/{id:guid}", async (Guid id, SaveNoteRequest request, INoteRepository repository) =>
         {
             if (string.IsNullOrWhiteSpace(request.Text))
@@ -30,6 +34,7 @@ public static class NoteEndpoints
             return note is null ? Results.NotFound() : Results.Ok(note);
         });
 
+        // 지정한 메모를 삭제하고 삭제할 항목이 없으면 찾을 수 없음으로 응답합니다.
         notes.MapDelete("/{id:guid}", async (Guid id, INoteRepository repository) =>
             await repository.DeleteAsync(id) ? Results.NoContent() : Results.NotFound());
 

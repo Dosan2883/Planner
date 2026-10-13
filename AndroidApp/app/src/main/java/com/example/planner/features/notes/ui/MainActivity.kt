@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     )
     private var displayedDdayTodoId: String? = null
 
+    // 메모·달력 화면을 구성하고 각 ViewModel 상태를 화면에 연결합니다.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -52,11 +53,13 @@ class MainActivity : AppCompatActivity() {
         observeCalendar()
     }
 
+    // 메모와 달력 탭 버튼을 각 화면 전환 함수에 연결합니다.
     private fun setupPageButtons() = with(binding) {
         notesPageButton.setOnClickListener { showNotesPage() }
         calendarPageButton.setOnClickListener { showCalendarPage() }
     }
 
+    // 메모 목록 어댑터와 저장·새로고침 입력을 설정합니다.
     private fun setupNotesPage() = with(binding) {
         noteList.layoutManager = LinearLayoutManager(this@MainActivity)
         noteList.adapter = noteAdapter
@@ -71,6 +74,7 @@ class MainActivity : AppCompatActivity() {
         refreshButton.setOnClickListener { notesViewModel.refresh() }
     }
 
+    // 달력·D-Day·세부 할 일 목록과 생성·완료·삭제 동작을 설정합니다.
     private fun setupCalendarPage() = with(binding) {
         calendarTodoList.layoutManager = LinearLayoutManager(this@MainActivity)
         calendarTodoList.adapter = calendarAdapter
@@ -105,6 +109,7 @@ class MainActivity : AppCompatActivity() {
         calendarRefreshButton.setOnClickListener { calendarViewModel.refresh() }
     }
 
+    // 메모 상태 변화를 수명 주기에 맞춰 구독하고 목록·상태·로딩 표시를 갱신합니다.
     private fun observeNotes() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -118,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // 일정 상태를 구독하고 15초 주기로 새로고침하며 선택한 D-Day의 세부 항목을 표시합니다.
     private fun observeCalendar() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -153,11 +159,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // 메모 화면을 보여 주고 달력 화면을 숨깁니다.
     private fun showNotesPage() = with(binding) {
         notesPage.visibility = View.VISIBLE
         calendarPage.visibility = View.GONE
     }
 
+    // 달력 화면을 보여 주고 메모 화면을 숨깁니다.
     private fun showCalendarPage() = with(binding) {
         notesPage.visibility = View.GONE
         calendarPage.visibility = View.VISIBLE

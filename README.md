@@ -1,6 +1,6 @@
 # Planner 기본 구조
 
-컴퓨터 프로그램(C# WPF), 핸드폰 앱(Kotlin Android), 공통 동기화 서버(C# ASP.NET Core)로 구성된 예제입니다.
+컴퓨터용 프론트엔드는 `DesktopElectron`에서 TypeScript와 Electron으로 실행합니다. Android 앱(Kotlin)과 동기화 서버(C# ASP.NET Core)는 별도 프로젝트입니다.
 
 현재 들어간 기능은 두 가지입니다.
 

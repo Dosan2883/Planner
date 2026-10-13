@@ -6,6 +6,7 @@ namespace Planner.Desktop.Features.Notes.Services;
 
 public sealed class NoteApiClient(HttpClient httpClient) : INoteApiClient
 {
+    // 메모 목록을 조회하고 메모 생성·삭제 요청을 서버 API로 전달합니다.
     public async Task<IReadOnlyList<Note>> GetAllAsync() =>
         await httpClient.GetFromJsonAsync<List<Note>>("api/notes") ?? [];
 

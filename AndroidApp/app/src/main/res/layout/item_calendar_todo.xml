@@ -5,6 +5,7 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
+    <!-- 완료 여부, 내용, 마감 날짜·시각, 수정 시각을 보여 주는 일정 행입니다. -->
     <CheckBox
         android:id="@+id/todoCheckBox"
         android:layout_width="wrap_content"

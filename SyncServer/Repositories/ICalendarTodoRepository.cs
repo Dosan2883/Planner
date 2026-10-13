@@ -2,6 +2,7 @@ using Planner.SyncServer.Models;
 
 namespace Planner.SyncServer.Repositories;
 
+// 달력 할 일과 세부 일정의 영속성 작업 계약을 정의합니다.
 public interface ICalendarTodoRepository
 {
     Task<IReadOnlyList<CalendarTodo>> GetAllAsync();

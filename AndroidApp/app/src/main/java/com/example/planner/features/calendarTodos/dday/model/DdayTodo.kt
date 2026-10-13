@@ -4,6 +4,7 @@ import com.example.planner.features.calendarTodos.model.CalendarTodo
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+// 오늘 이후에 마감되는 큰 할 일을 남은 일수와 화면용 세부 일정으로 표현합니다.
 data class DdayTodo(
     val id: String,
     val text: String,
@@ -14,6 +15,7 @@ data class DdayTodo(
     val subtasks: List<DdaySubtask>
 ) {
     companion object {
+        // 지난 할 일은 제외하고 D-Day 문구와 오늘 이후 세부 일정 목록을 계산합니다.
         fun from(todo: CalendarTodo, today: LocalDate = LocalDate.now()): DdayTodo? {
             val todoDate = LocalDate.parse(todo.date)
             if (todoDate.isBefore(today)) return null

@@ -5,6 +5,7 @@ namespace Planner.Desktop.Features.CalendarTodos.ViewModels;
 
 public sealed class DdayTodoViewModel
 {
+    // 큰 할 일을 D-Day 표시용 텍스트와 오늘 이후의 세부 일정으로 변환합니다.
     public DdayTodoViewModel(CalendarTodo todo, DateOnly today)
     {
         Id = todo.Id;

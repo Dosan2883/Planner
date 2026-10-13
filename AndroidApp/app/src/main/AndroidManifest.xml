@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 서버 API와 통신하기 위한 인터넷 권한입니다. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -7,6 +8,7 @@
         android:label="Planner"
         android:theme="@style/Theme.Planner"
         android:usesCleartextTraffic="true">
+        <!-- 앱 시작 화면을 런처 진입점으로 등록합니다. -->
         <activity
             android:name=".features.notes.ui.MainActivity"
             android:exported="true">

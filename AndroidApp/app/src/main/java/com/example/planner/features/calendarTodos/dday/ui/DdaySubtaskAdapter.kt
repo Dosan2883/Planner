@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.planner.databinding.ItemDdaySubtaskBinding
 import com.example.planner.features.calendarTodos.dday.model.DdaySubtask
 
+// 선택한 큰 할 일의 세부 일정 목록과 완료·삭제 동작을 연결합니다.
 class DdaySubtaskAdapter(
     private val onToggle: (DdaySubtask) -> Unit,
     private val onDelete: (DdaySubtask) -> Unit
@@ -22,6 +23,7 @@ class DdaySubtaskAdapter(
         holder.bind(getItem(position))
     }
 
+    // 세부 일정의 마감·내용·완료 상태를 표시하고 체크 및 삭제 이벤트를 전달합니다.
     inner class SubtaskViewHolder(private val binding: ItemDdaySubtaskBinding) :
         RecyclerView.ViewHolder(binding.root) {
         fun bind(subtask: DdaySubtask) = with(binding) {
@@ -40,6 +42,7 @@ class DdaySubtaskAdapter(
         }
     }
 
+    // ID와 데이터 비교로 변경된 세부 일정 행만 다시 그립니다.
     private object SubtaskDiff : DiffUtil.ItemCallback<DdaySubtask>() {
         override fun areItemsTheSame(oldItem: DdaySubtask, newItem: DdaySubtask) =
             oldItem.id == newItem.id

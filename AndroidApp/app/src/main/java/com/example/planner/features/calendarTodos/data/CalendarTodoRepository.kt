@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
 
+// API 호출을 IO 디스패처에서 실행해 네트워크 작업이 화면 스레드를 막지 않게 합니다.
 class CalendarTodoRepository(private val api: CalendarTodoApiClient = CalendarTodoApiClient()) {
     suspend fun getAll(): List<CalendarTodo> =
         withContext(Dispatchers.IO) { api.getAll() }

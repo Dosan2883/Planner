@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.planner.databinding.ItemDdayTodoBinding
 import com.example.planner.features.calendarTodos.dday.model.DdayTodo
 
+// 큰 할 일의 D-Day, 마감, 완료 표시와 선택·완료 입력을 목록에 연결합니다.
 class DdayTodoAdapter(
     private val onSelect: (DdayTodo) -> Unit,
     private val onToggle: (DdayTodo) -> Unit
@@ -18,6 +19,7 @@ class DdayTodoAdapter(
 
     private var selectedId: String? = null
 
+    // 선택한 큰 할 일을 배경색으로 표시하기 위해 목록을 다시 그립니다.
     fun setSelectedId(id: String?) {
         if (selectedId == id) return
         selectedId = id
@@ -33,6 +35,7 @@ class DdayTodoAdapter(
         holder.bind(todo, todo.id == selectedId)
     }
 
+    // 체크박스 재활용 시 중복 이벤트를 막고 화면 표시 및 입력을 연결합니다.
     inner class DdayTodoViewHolder(private val binding: ItemDdayTodoBinding) :
         RecyclerView.ViewHolder(binding.root) {
         fun bind(todo: DdayTodo, isSelected: Boolean) = with(binding) {
@@ -53,6 +56,7 @@ class DdayTodoAdapter(
         }
     }
 
+    // ID로 같은 항목을 찾고 내용이 바뀐 항목만 갱신합니다.
     private object DdayTodoDiff : DiffUtil.ItemCallback<DdayTodo>() {
         override fun areItemsTheSame(oldItem: DdayTodo, newItem: DdayTodo) =
             oldItem.id == newItem.id

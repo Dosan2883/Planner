@@ -7,6 +7,7 @@
     android:paddingHorizontal="12dp"
     android:paddingVertical="10dp">
 
+    <!-- 큰 할 일의 완료 체크, D-Day, 날짜·시간, 제목을 한 줄에 표시합니다. -->
     <CheckBox
         android:id="@+id/ddayCheckBox"
         android:layout_width="wrap_content"

@@ -5,6 +5,7 @@
     android:orientation="horizontal"
     android:padding="12dp">
 
+    <!-- 메모 내용과 수정 시각을 표시하고 오른쪽 버튼으로 삭제합니다. -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"

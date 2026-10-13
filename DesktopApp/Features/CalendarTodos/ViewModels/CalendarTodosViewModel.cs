@@ -25,6 +25,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
     private int _selectedDateLoadVersion;
     private readonly List<CalendarTodo> _allTodos = [];
 
+    // 화면의 입력값·명령을 서버 API, 달력, D-Day 목록과 연결합니다.
     public CalendarTodosViewModel(
         ICalendarTodoApiClient apiClient,
         IDdayWidgetService ddayWidgetService,
@@ -177,6 +178,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         private set => SetProperty(ref _statusMessage, value);
     }
 
+    // 서버의 전체 할 일을 가져와 현재 달력, 선택 날짜, 다가오는 D-Day 목록을 함께 갱신합니다.
     public async Task LoadAsync()
     {
         await RunSafelyAsync(async () =>
@@ -191,6 +193,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 표시 월과 선택 날짜를 한 달 전으로 옮기고 해당 월의 일정을 다시 불러옵니다.
     private async Task PreviousMonthAsync()
     {
         MoveDisplayMonth(-1);
@@ -198,6 +201,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         await LoadAsync();
     }
 
+    // 표시 월과 선택 날짜를 한 달 뒤로 옮기고 해당 월의 일정을 다시 불러옵니다.
     private async Task NextMonthAsync()
     {
         MoveDisplayMonth(1);
@@ -205,6 +209,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         await LoadAsync();
     }
 
+    // 달력의 표시 월과 선택 날짜를 오늘로 되돌립니다.
     private async Task GoTodayAsync()
     {
         _displayMonth = DateOnly.FromDateTime(DateTime.Today);
@@ -213,12 +218,14 @@ public sealed class CalendarTodosViewModel : ObservableObject
         await LoadAsync();
     }
 
+    // 달력 셀 선택을 선택 날짜 상태에 반영합니다.
     private void SelectDay(object? parameter)
     {
         if (parameter is not CalendarDayViewModel day) return;
         ChangeSelectedDate(day.Date);
     }
 
+    // 선택 날짜와 셀 강조 표시를 바꾸고 해당 날짜의 일정만 다시 조회합니다.
     private void ChangeSelectedDate(DateOnly date)
     {
         _selectedDate = date;
@@ -230,6 +237,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         _ = LoadSelectedDateTodosAsync();
     }
 
+    // 빠르게 날짜를 바꿀 때 늦게 도착한 이전 응답이 화면을 덮지 않도록 요청 버전을 확인합니다.
     private async Task LoadSelectedDateTodosAsync()
     {
         var requestedDate = _selectedDate;
@@ -243,6 +251,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 입력한 마감 시간으로 선택 날짜에 큰 할 일을 만들고 관련 달력·D-Day 목록을 갱신합니다.
     private async Task AddAsync()
     {
         if (!TimeOnly.TryParse(NewTodoTimeText, out var dueTime))
@@ -266,6 +275,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 선택된 큰 할 일의 마감보다 늦지 않은 날짜와 시간에 세부 할 일을 추가합니다.
     private async Task AddSubtaskAsync()
     {
         if (SelectedDdayTodo is null) return;
@@ -301,6 +311,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // D-Day 큰 할 일의 완료 상태를 반전하고 서버 응답으로 관련 화면 상태를 동기화합니다.
     private async Task ToggleDdayTodoAsync(object? parameter)
     {
         if (parameter is not DdayTodoViewModel todo) return;
@@ -315,6 +326,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 세부 할 일의 완료 상태를 바꾸고 부모 큰 할 일 데이터까지 화면에 반영합니다.
     private async Task ToggleSubtaskAsync(object? parameter)
     {
         if (parameter is not DdaySubtaskViewModel subtask) return;
@@ -330,6 +342,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 서버에서 세부 할 일을 제거한 뒤 전체 일정을 다시 불러옵니다.
     private async Task DeleteSubtaskAsync(object? parameter)
     {
         if (parameter is not DdaySubtaskViewModel subtask) return;
@@ -342,6 +355,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 선택한 큰 할 일을 서버와 달력·D-Day의 로컬 목록에서 삭제합니다.
     private async Task DeleteAsync()
     {
         if (SelectedTodo is null) return;
@@ -359,6 +373,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         });
     }
 
+    // 표시 월 앞뒤의 날짜를 포함해 6주(42칸) 달력을 만들고 각 날짜에 일정을 배치합니다.
     private void BuildCalendarDays(IReadOnlyList<CalendarTodo> todos)
     {
         CalendarDays.Clear();
@@ -383,6 +398,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         }
     }
 
+    // 선택 날짜에 해당하는 일정만 최신 수정 순으로 목록에 표시합니다.
     private void FillSelectedDateTodos(IReadOnlyList<CalendarTodo> todos)
     {
         Todos.Clear();
@@ -393,6 +409,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         }
     }
 
+    // 오늘 이후의 큰 할 일과 세부 일정을 D-Day 항목으로 바꾸고 기존 선택을 가능한 한 유지합니다.
     private void FillUpcomingTodos()
     {
         var selectedId = SelectedDdayTodo?.Id;
@@ -410,6 +427,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
                            ?? UpcomingTodos.FirstOrDefault();
     }
 
+    // 큰 할 일의 최신 서버 응답을 전체·선택 날짜·달력 셀·D-Day 목록에 일관되게 반영합니다.
     private void ApplyUpdatedTodo(CalendarTodo updated)
     {
         var allIndex = _allTodos.FindIndex(todo => todo.Id == updated.Id);
@@ -426,12 +444,14 @@ public sealed class CalendarTodosViewModel : ObservableObject
         FillUpcomingTodos();
     }
 
+    // 새 일정의 날짜가 현재 화면의 달력 범위에 포함될 때 해당 셀 맨 앞에 추가합니다.
     private void AddTodoToCalendarDay(CalendarTodo todo)
     {
         var day = CalendarDays.FirstOrDefault(item => item.Date == todo.Date);
         day?.Todos.Insert(0, todo);
     }
 
+    // 삭제한 일정이 달력 셀에 남지 않도록 ID로 찾아 제거합니다.
     private void RemoveTodoFromCalendarDay(CalendarTodo todo)
     {
         var day = CalendarDays.FirstOrDefault(item => item.Date == todo.Date);
@@ -439,6 +459,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         if (target is not null) day!.Todos.Remove(target);
     }
 
+    // 월·선택 날짜 텍스트에 바인딩된 화면 요소를 다시 그리도록 알립니다.
     private void OnMonthChanged()
     {
         OnPropertyChanged(nameof(DisplayMonthText));
@@ -446,6 +467,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedDateValue));
     }
 
+    // 표시 월을 이동한 뒤 선택 날짜를 새 월의 첫날로 맞춥니다.
     private void MoveDisplayMonth(int months)
     {
         var firstDayOfCurrentMonth = new DateOnly(_displayMonth.Year, _displayMonth.Month, 1);
@@ -454,6 +476,7 @@ public sealed class CalendarTodosViewModel : ObservableObject
         _selectedDate = firstDayOfNextMonth;
     }
 
+    // 서버 요청 중 상태를 표시하고 예외가 발생하면 사용자에게 연결 오류를 전달합니다.
     private async Task RunSafelyAsync(Func<Task> action)
     {
         try

@@ -8,4 +8,7 @@ local.properties
 .vs/
 AndroidApp/build/
 AndroidApp/app/build/
+DesktopElectron/node_modules/
+DesktopElectron/dist/
+DesktopElectron/dist-electron/
 SyncServer/data/*.json

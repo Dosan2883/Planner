@@ -2,6 +2,7 @@ using Planner.Desktop.Features.CalendarTodos.Models;
 
 namespace Planner.Desktop.Features.CalendarTodos.Services;
 
+// 달력 할 일과 D-Day 세부 일정의 서버 통신 계약을 정의합니다.
 public interface ICalendarTodoApiClient
 {
     Task<IReadOnlyList<CalendarTodo>> GetAllAsync();
