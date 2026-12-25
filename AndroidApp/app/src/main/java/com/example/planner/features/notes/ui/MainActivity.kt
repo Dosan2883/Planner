@@ -3,6 +3,7 @@ package com.example.planner.features.notes.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -42,6 +43,8 @@ import com.example.planner.features.calendarTodos.ui.CalendarTodosViewModel
 import com.example.planner.features.calendarTodos.ui.ScheduleEditBottomSheet
 import com.example.planner.features.settings.ui.SettingsController
 import com.example.planner.features.settings.ui.SettingsTab
+import com.example.planner.features.widgets.PlannerWidgetCache
+import com.example.planner.features.widgets.PlannerWidgetUpdater
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -136,8 +139,32 @@ class MainActivity : AppCompatActivity() {
             showScreen(initialScreen)
         }
 
+        handleWidgetIntent(intent)
         observeNotes()
         observeCalendar()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    private fun handleWidgetIntent(targetIntent: Intent?) {
+        val destination = targetIntent?.getStringExtra(PlannerWidgetUpdater.EXTRA_WIDGET_DESTINATION) ?: return
+        targetIntent.removeExtra(PlannerWidgetUpdater.EXTRA_WIDGET_DESTINATION)
+        when (destination) {
+            PlannerWidgetUpdater.DEST_CALENDAR -> showScreen(Screen.CALENDAR)
+            PlannerWidgetUpdater.DEST_MEMO -> showScreen(Screen.MEMO_LIST)
+            PlannerWidgetUpdater.DEST_ADD_SCHEDULE -> {
+                showScreen(Screen.CALENDAR)
+                binding.root.post {
+                    if (!isFinishing && !isDestroyed) {
+                        openScheduleEditor(editingTodo = null)
+                    }
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -452,6 +479,9 @@ class MainActivity : AppCompatActivity() {
                 if (themeChanged) {
                     settingsStore.applyTheme(updated)
                 }
+                if (themeChanged || weekStartChanged || showPastChanged) {
+                    PlannerWidgetUpdater.refreshAllAsync(this)
+                }
             },
             onSyncNow = { syncAllNow(manual = true) },
             onBackup = { exportBackupToClipboard() },
@@ -542,6 +572,9 @@ class MainActivity : AppCompatActivity() {
     private fun resetAllData() {
         notesViewModel.deleteAll { notesOk ->
             calendarViewModel.deleteAll { calendarOk ->
+                if (notesOk) PlannerWidgetCache.saveNotes(this, emptyList())
+                if (calendarOk) PlannerWidgetCache.saveTodos(this, emptyList())
+                if (notesOk || calendarOk) PlannerWidgetUpdater.refreshAllAsync(this)
                 val message = if (notesOk && calendarOk) {
                     "모든 데이터를 초기화했습니다."
                 } else {
@@ -569,6 +602,16 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     renderMemoSaveStatus(state.saveStatus)
+                    val notesReady = state.notes.isNotEmpty() || (
+                        !state.isLoading &&
+                            state.status != "서버 연결 대기 중" &&
+                            !state.status.contains("실패") &&
+                            !state.status.contains("오류") &&
+                            !state.status.contains("못했습니다")
+                        )
+                    if (notesReady && PlannerWidgetCache.saveNotes(this@MainActivity, state.notes)) {
+                        PlannerWidgetUpdater.refreshAllAsync(this@MainActivity)
+                    }
                 }
             }
         }
@@ -614,6 +657,11 @@ class MainActivity : AppCompatActivity() {
                 calendarViewModel.state.collect { state ->
                     renderHomeDday(state)
                     renderCalendarState(state)
+                    if ((state.allTodos.isNotEmpty() || state.lastSyncedAt != null) &&
+                        PlannerWidgetCache.saveTodos(this@MainActivity, state.allTodos)
+                    ) {
+                        PlannerWidgetUpdater.refreshAllAsync(this@MainActivity)
+                    }
                 }
             }
         }

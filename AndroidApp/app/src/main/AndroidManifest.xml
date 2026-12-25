@@ -18,6 +18,115 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 홈 화면 위젯 9종 리시버를 등록합니다. -->
+        <receiver
+            android:name=".features.widgets.DdayWidget2x1Provider"
+            android:exported="true"
+            android:label="@string/widget_dday_2x1_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_dday_2x1" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.MemoWidget2x1Provider"
+            android:exported="true"
+            android:label="@string/widget_memo_2x1_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_memo_2x1" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.DdayMemoWidget2x2Provider"
+            android:exported="true"
+            android:label="@string/widget_dday_memo_2x2_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_dday_memo_2x2" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.CalendarWidget2x2Provider"
+            android:exported="true"
+            android:label="@string/widget_calendar_2x2_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_calendar_2x2" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.CalendarWidget3x3Provider"
+            android:exported="true"
+            android:label="@string/widget_calendar_3x3_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_calendar_3x3" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.CalendarWidget4x4Provider"
+            android:exported="true"
+            android:label="@string/widget_calendar_4x4_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_calendar_4x4" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.CalendarDdayWidget2x3Provider"
+            android:exported="true"
+            android:label="@string/widget_calendar_dday_2x3_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_calendar_dday_2x3" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.CalendarMemoWidget2x3Provider"
+            android:exported="true"
+            android:label="@string/widget_calendar_memo_2x3_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_calendar_memo_2x3" />
+        </receiver>
+
+        <receiver
+            android:name=".features.widgets.AllInOneWidget2x4Provider"
+            android:exported="true"
+            android:label="@string/widget_all_2x4_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_all_2x4" />
+        </receiver>
     </application>
 </manifest>
 

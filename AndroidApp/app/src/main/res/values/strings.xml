@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_dday_2x1_label">디데이 (2×1)</string>
+    <string name="widget_dday_2x1_desc">가장 가까운 D-DAY를 한눈에 확인합니다.</string>
+
+    <string name="widget_memo_2x1_label">메모 (2×1)</string>
+    <string name="widget_memo_2x1_desc">최근 메모 제목과 내용을 빠르게 확인합니다.</string>
+
+    <string name="widget_dday_memo_2x2_label">디데이 · 메모 (2×2)</string>
+    <string name="widget_dday_memo_2x2_desc">다가오는 D-DAY와 최근 메모를 함께 확인합니다.</string>
+
+    <string name="widget_calendar_2x2_label">캘린더 (2×2)</string>
+    <string name="widget_calendar_2x2_desc">이번 달 미니 캘린더와 일정 점을 표시합니다.</string>
+
+    <string name="widget_calendar_3x3_label">캘린더 (3×3)</string>
+    <string name="widget_calendar_3x3_desc">이번 달 캘린더와 날짜별 일정 막대를 표시합니다.</string>
+
+    <string name="widget_calendar_4x4_label">캘린더 (4×4)</string>
+    <string name="widget_calendar_4x4_desc">이번 달 캘린더와 날짜별 일정 칩을 표시합니다.</string>
+
+    <string name="widget_calendar_dday_2x3_label">캘린더 · 디데이 (2×3)</string>
+    <string name="widget_calendar_dday_2x3_desc">미니 캘린더와 다가오는 D-DAY를 세로로 확인합니다.</string>
+
+    <string name="widget_calendar_memo_2x3_label">캘린더 · 메모 (2×3)</string>
+    <string name="widget_calendar_memo_2x3_desc">미니 캘린더와 최근 메모를 세로로 확인합니다.</string>
+
+    <string name="widget_all_2x4_label">캘린더 · 디데이 · 메모 (2×4)</string>
+    <string name="widget_all_2x4_desc">캘린더, D-DAY, 최근 메모를 한 위젯에서 모두 확인합니다.</string>
+</resources>
