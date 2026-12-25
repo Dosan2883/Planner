@@ -1,20 +1,22 @@
 package com.example.planner.features.calendarTodos.ui
 
-import android.view.LayoutInflater
 import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.example.planner.databinding.ItemCalendarTodoBinding
 import com.example.planner.features.calendarTodos.model.CalendarTodo
+import com.example.planner.features.calendarTodos.model.ScheduleColor
 
-// 선택 날짜의 할 일 내용·마감·완료 상태와 삭제·체크 입력을 표시합니다.
+// 선택 날짜 패널의 색상 칩 형태 일정 항목을 표시하고 편집 동작을 전달합니다.
 class CalendarTodoAdapter(
-    private val onDelete: (CalendarTodo) -> Unit,
-    private val onToggle: (CalendarTodo) -> Unit
-) :
-    ListAdapter<CalendarTodo, CalendarTodoAdapter.CalendarTodoViewHolder>(CalendarTodoDiff) {
+    private val onSelect: (CalendarTodo) -> Unit
+) : ListAdapter<CalendarTodo, CalendarTodoAdapter.CalendarTodoViewHolder>(CalendarTodoDiff) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = CalendarTodoViewHolder(
         ItemCalendarTodoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
@@ -23,28 +25,48 @@ class CalendarTodoAdapter(
     override fun onBindViewHolder(holder: CalendarTodoViewHolder, position: Int) =
         holder.bind(getItem(position))
 
-    // 재활용 행에 최신 데이터를 표시하고 완료 및 삭제 동작을 ViewModel로 전달합니다.
     inner class CalendarTodoViewHolder(private val binding: ItemCalendarTodoBinding) :
         RecyclerView.ViewHolder(binding.root) {
         fun bind(todo: CalendarTodo) = with(binding) {
-            todoCheckBox.setOnCheckedChangeListener(null)
-            todoCheckBox.isChecked = todo.isCompleted
-            todoCheckBox.setOnCheckedChangeListener { _, _ -> onToggle(todo) }
+            val context = root.context
+            val density = context.resources.displayMetrics.density
+            val color = ScheduleColor.fromKey(todo.colorKey)
+
+            scheduleChipRoot.background = GradientDrawable().apply {
+                cornerRadius = 4f * density
+                setColor(ContextCompat.getColor(context, color.softColorRes))
+            }
+            scheduleChipRoot.clipToOutline = true
+            scheduleChipBar.setBackgroundColor(ContextCompat.getColor(context, color.strongColorRes))
+
             todoText.text = todo.text
             todoText.paintFlags = if (todo.isCompleted) {
                 todoText.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             } else {
                 todoText.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
             }
-            todoDate.text = "${todo.date}  ${todo.dueTime.take(5)}"
-            todoUpdatedAt.text = todo.updatedAt.replace('T', ' ').take(16)
-            deleteTodoButton.setOnClickListener { onDelete(todo) }
+            todoText.alpha = if (todo.isCompleted) 0.55f else 1.0f
+
+            if (todo.hasTime) {
+                val startShort = todo.startTime?.take(5)?.takeIf { it.isNotBlank() }
+                val dueShort = todo.dueTime.take(5)
+                todoTimeText.visibility = View.VISIBLE
+                todoTimeText.text = if (startShort != null && startShort != dueShort) {
+                    "$startShort - $dueShort"
+                } else {
+                    startShort ?: dueShort
+                }
+            } else {
+                todoTimeText.visibility = View.GONE
+            }
+
+            scheduleChipRoot.setOnClickListener { onSelect(todo) }
         }
     }
 
-    // ID는 항목의 동일성을, 전체 값은 내용 변경 여부를 판단하는 데 사용합니다.
     private object CalendarTodoDiff : DiffUtil.ItemCallback<CalendarTodo>() {
         override fun areItemsTheSame(oldItem: CalendarTodo, newItem: CalendarTodo) = oldItem.id == newItem.id
         override fun areContentsTheSame(oldItem: CalendarTodo, newItem: CalendarTodo) = oldItem == newItem
     }
 }
+

@@ -1,46 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ddayItemRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="center_vertical"
+    android:background="?attr/selectableItemBackground"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="top"
     android:orientation="horizontal"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="10dp">
+    android:paddingVertical="8dp">
 
-    <!-- 큰 할 일의 완료 체크, D-Day, 날짜·시간, 제목을 한 줄에 표시합니다. -->
-    <CheckBox
-        android:id="@+id/ddayCheckBox"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content" />
+    <View
+        android:id="@+id/ddayColorDot"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/bg_dot" />
 
     <TextView
         android:id="@+id/ddayText"
-        android:layout_width="56dp"
+        android:layout_width="48dp"
         android:layout_height="wrap_content"
-        android:textColor="#7A42B8"
-        android:textSize="16sp"
+        android:layout_marginStart="8dp"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp"
         android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/ddayDate"
-        android:layout_width="86dp"
-        android:layout_height="wrap_content"
-        android:textColor="#666666"
-        android:textSize="13sp" />
-
-    <TextView
-        android:id="@+id/ddayTime"
-        android:layout_width="52dp"
-        android:layout_height="wrap_content"
-        android:textColor="#7A42B8"
-        android:textSize="13sp" />
-
-    <TextView
-        android:id="@+id/ddayTodoText"
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="8dp"
         android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textSize="15sp" />
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/ddayTodoText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ddayDateTime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/ddayMemo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <androidx.appcompat.widget.AppCompatCheckBox
+        android:id="@+id/ddayCheckBox"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:button="@drawable/bg_checkbox_todo"
+        android:contentDescription="완료 여부"
+        android:gravity="center"
+        android:minWidth="0dp"
+        android:minHeight="0dp" />
 </LinearLayout>
+

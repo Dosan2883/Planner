@@ -4,7 +4,7 @@ using Amazon.S3.Model;
 namespace Planner.SyncServer.Storage;
 
 // S3 호환 API를 통해 Cloudflare R2 객체를 UTF-8 텍스트로 읽고 씁니다.
-public sealed class R2ObjectStore : IR2ObjectStore, IDisposable
+public sealed class R2ObjectStore : IObjectStore, IDisposable
 {
     private readonly IAmazonS3 _client;
     private readonly string _bucket;

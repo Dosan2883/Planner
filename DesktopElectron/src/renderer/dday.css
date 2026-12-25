@@ -1,0 +1,28 @@
+/* Figma 23:16 / 164:106: 320 × 470 CSS pixels, including in dark mode. */
+.dday-paper-widget { position: relative; width: 320px; height: 470px; color: #3a3020; font-family: Inter, 'Noto Sans KR', sans-serif; overflow: hidden; }
+.dday-paper-art { position: absolute; left: -.5px; top: -.5px; }
+.dday-fold-art { position: absolute; left: -1.21px; top: -1.21px; }
+.dday-paper-heading { position: absolute; left: 70px; top: 18px; font-size: 20px; line-height: 24px; font-weight: 700; }
+.dday-paper-close { position: absolute; left: 290px; top: 16px; width: 12px; height: 12px; padding: 0; background: transparent; }
+.dday-paper-close img { position: absolute; left: -.707px; top: -.707px; }
+.dday-paper-tasks { position: absolute; left: 18px; top: 88px; width: 286px; height: 194px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9a53e transparent; }
+.dday-paper-task { position: relative; height: 62px; }
+.dday-paper-dot { position: absolute; left: 0; top: 5px; width: 8px; height: 8px; }
+.dday-paper-dot:has(img) { background: transparent; }
+.dday-paper-count { position: absolute; left: 16px; top: 0; width: 44px; font-size: 14px; line-height: 17px; font-weight: 700; color: #5c4a22; }
+.dday-paper-count.is-near { color: #9a3a22; }
+.dday-paper-task-title { position: absolute; left: 68px; top: 0; width: 216px; font-size: 14px; line-height: 17px; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dday-paper-task-time { position: absolute; left: 68px; top: 23px; width: 218px; max-width: calc(100% - 68px); font-size: 12px; line-height: 15px; color: #6b5a2e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dday-paper-task.is-subtask .dday-paper-dot { left: 22px; }
+.dday-paper-task.is-subtask .dday-paper-count { left: 38px; font-size: 13px; line-height: 16px; font-weight: 400; }
+.dday-paper-task.is-subtask .dday-paper-task-title { left: 90px; width: 194px; font-size: 13px; line-height: 16px; font-weight: 400; }
+.dday-paper-task.is-subtask .dday-paper-task-time { left: 90px; width: 196px; max-width: calc(100% - 90px); }
+.dday-paper-connector { position: absolute; left: 3.5px; top: -49px; pointer-events: none; }
+.dday-paper-task.is-completed .dday-paper-task-title { text-decoration: line-through; }
+.dday-paper-divider { position: absolute; left: 18px; top: 300px; width: 284px; height: 1px; background: #d8b85a; }
+.dday-paper-memo-label { position: absolute; left: 18px; top: 318px; margin: 0; font-size: 13px; line-height: 16px; font-weight: 700; color: #6b5a2e; }
+.dday-paper-note { position: absolute; left: 18px; top: 346px; width: 284px; height: 64px; overflow: auto; scrollbar-width: thin; scrollbar-color: #c9a53e transparent; }
+.dday-paper-note p, .dday-paper-message { margin: 0; font-size: 13px; line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dday-open-app { position: absolute; left: 228px; top: 426px; width: 74px; height: 26px; border-radius: 13px; background: #fff6d6; border: 1px solid #c9a53e; color: #3a3020; font-size: 12px; line-height: 15px; font-weight: 700; }
+.dday-paper-retry { margin-top: 8px; border-radius: 6px; padding: 4px 8px; background: #fff6d6; border: 1px solid #c9a53e; color: #3a3020; font-size: 12px; }
+.dday-paper-widget button:focus-visible { outline: 2px solid #6b5a2e; outline-offset: 3px; }

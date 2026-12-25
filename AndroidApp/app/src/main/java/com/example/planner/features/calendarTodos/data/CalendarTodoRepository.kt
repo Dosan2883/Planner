@@ -11,11 +11,30 @@ class CalendarTodoRepository(private val api: CalendarTodoApiClient = CalendarTo
     suspend fun getAll(): List<CalendarTodo> =
         withContext(Dispatchers.IO) { api.getAll() }
 
-    suspend fun getByDate(date: LocalDate): List<CalendarTodo> =
-        withContext(Dispatchers.IO) { api.getByDate(date) }
+    suspend fun add(
+        date: LocalDate,
+        text: String,
+        dueTime: LocalTime,
+        description: String = "",
+        colorKey: String = "blue",
+        hasTime: Boolean = true,
+        startTime: LocalTime? = null
+    ): CalendarTodo = withContext(Dispatchers.IO) {
+        api.add(date, text, dueTime, description, colorKey, hasTime, startTime)
+    }
 
-    suspend fun add(date: LocalDate, text: String, dueTime: LocalTime): CalendarTodo =
-        withContext(Dispatchers.IO) { api.add(date, text, dueTime) }
+    suspend fun update(
+        id: String,
+        date: LocalDate,
+        text: String,
+        dueTime: LocalTime,
+        description: String,
+        colorKey: String,
+        hasTime: Boolean,
+        startTime: LocalTime?
+    ): CalendarTodo = withContext(Dispatchers.IO) {
+        api.update(id, date, text, dueTime, description, colorKey, hasTime, startTime)
+    }
 
     suspend fun setCompletion(id: String, isCompleted: Boolean): CalendarTodo =
         withContext(Dispatchers.IO) { api.setCompletion(id, isCompleted) }
@@ -43,3 +62,4 @@ class CalendarTodoRepository(private val api: CalendarTodoApiClient = CalendarTo
     suspend fun delete(id: String) =
         withContext(Dispatchers.IO) { api.delete(id) }
 }
+

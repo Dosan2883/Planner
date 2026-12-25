@@ -11,4 +11,5 @@ AndroidApp/app/build/
 DesktopElectron/node_modules/
 DesktopElectron/dist/
 DesktopElectron/dist-electron/
+DesktopElectron/release/
 SyncServer/data/*.json

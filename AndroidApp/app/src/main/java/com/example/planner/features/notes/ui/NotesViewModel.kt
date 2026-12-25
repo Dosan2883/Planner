@@ -15,54 +15,135 @@ class NotesViewModel(
     private val _state = MutableStateFlow(NotesUiState())
     val state: StateFlow<NotesUiState> = _state.asStateFlow()
 
-    // 화면 진입 시 메모 목록을 동기화합니다.
-    init { refresh() }
-
-    // 서버에서 메모를 가져와 목록과 동기화 상태를 갱신합니다.
-    fun refresh() = runTask {
-        val notes = repository.getAll()
-        _state.value.copy(
-            notes = notes,
-            status = "동기화 완료 · ${notes.size}개",
-            isLoading = false
-        )
+    init {
+        refresh()
     }
 
-    // 빈 입력은 건너뛰고 메모를 서버에 저장한 뒤 목록 맨 앞에 표시합니다.
-    fun add(text: String) {
-        if (text.isBlank()) return
-        runTask {
-            val note = repository.add(text)
-            _state.value.copy(
-                notes = listOf(note) + _state.value.notes,
-                status = "메모를 저장했습니다.",
-                isLoading = false
-            )
-        }
+    fun selectNote(id: String?) {
+        _state.value = _state.value.copy(selectedNoteId = id)
     }
 
-    // 선택한 메모를 서버에서 삭제하고 화면 상태에서 제거합니다.
-    fun delete(note: Note) = runTask {
-        repository.delete(note.id)
-        _state.value.copy(
-            notes = _state.value.notes - note,
-            status = "메모를 삭제했습니다.",
-            isLoading = false
-        )
+    fun setSaveStatus(saveStatus: MemoSaveStatus) {
+        _state.value = _state.value.copy(saveStatus = saveStatus)
     }
 
-    // 비동기 메모 작업의 진행 표시와 서버 오류 메시지를 공통 처리합니다.
-    private fun runTask(task: suspend () -> NotesUiState) {
+    fun refresh(onComplete: ((Boolean) -> Unit)? = null) {
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)
             try {
-                _state.value = task()
+                val notes = repository.getAll().sortedByDescending { it.updatedAt }
+                val selected = _state.value.selectedNoteId
+                    ?.takeIf { id -> notes.any { it.id == id } }
+                    ?: notes.firstOrNull()?.id
+                _state.value = _state.value.copy(
+                    notes = notes,
+                    selectedNoteId = selected,
+                    status = "동기화 완료 · ${notes.size}개",
+                    isLoading = false
+                )
+                onComplete?.invoke(true)
             } catch (exception: Exception) {
                 _state.value = _state.value.copy(
                     status = "서버 연결 실패: ${exception.message}",
                     isLoading = false
                 )
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    fun saveNote(
+        id: String?,
+        text: String,
+        idempotencyKey: String,
+        onSaved: (Note) -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (text.isBlank()) {
+            _state.value = _state.value.copy(saveStatus = MemoSaveStatus.UNSAVED)
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(
+                saveStatus = MemoSaveStatus.SAVING,
+                status = "저장 중…",
+                isLoading = true
+            )
+            try {
+                val saved = if (id == null) {
+                    repository.add(text, idempotencyKey)
+                } else {
+                    repository.update(id, text)
+                }
+                val updatedList = (listOf(saved) + _state.value.notes.filterNot { it.id == saved.id })
+                    .sortedByDescending { it.updatedAt }
+                _state.value = _state.value.copy(
+                    notes = updatedList,
+                    selectedNoteId = saved.id,
+                    saveStatus = MemoSaveStatus.SAVED,
+                    status = "저장됨",
+                    isLoading = false
+                )
+                onSaved(saved)
+            } catch (exception: Exception) {
+                val message = exception.message ?: "메모를 저장하지 못했습니다."
+                _state.value = _state.value.copy(
+                    saveStatus = MemoSaveStatus.FAILED,
+                    status = message,
+                    isLoading = false
+                )
+                onError(message)
+            }
+        }
+    }
+
+    fun deleteById(id: String, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(status = "삭제 중...", isLoading = true)
+            try {
+                repository.delete(id)
+                val remaining = _state.value.notes.filterNot { it.id == id }
+                _state.value = _state.value.copy(
+                    notes = remaining,
+                    selectedNoteId = remaining.firstOrNull()?.id,
+                    saveStatus = MemoSaveStatus.SAVED,
+                    status = "메모를 삭제했습니다.",
+                    isLoading = false
+                )
+                onDeleted()
+            } catch (exception: Exception) {
+                val message = exception.message ?: "메모를 삭제하지 못했습니다."
+                _state.value = _state.value.copy(
+                    status = message,
+                    isLoading = false
+                )
+                onError(message)
+            }
+        }
+    }
+
+    fun deleteAll(onComplete: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(status = "초기화 중...", isLoading = true)
+            try {
+                val existing = _state.value.notes
+                existing.forEach { note -> repository.delete(note.id) }
+                _state.value = _state.value.copy(
+                    notes = emptyList(),
+                    selectedNoteId = null,
+                    saveStatus = MemoSaveStatus.SAVED,
+                    status = "모든 메모를 초기화했습니다.",
+                    isLoading = false
+                )
+                onComplete(true)
+            } catch (exception: Exception) {
+                _state.value = _state.value.copy(
+                    status = "서버 연결 실패: ${exception.message}",
+                    isLoading = false
+                )
+                onComplete(false)
             }
         }
     }
 }
+

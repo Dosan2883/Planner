@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="77" height="72.5" viewBox="0 0 77 72.5" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="CalendarIconGroup">
+<path id="Calendar outline" d="M10.2143 8H66.7857C71.9286 8 74.5 10.4156 74.5 15.2468V62.7532C74.5 67.5844 71.9286 70 66.7857 70H10.2143C5.07143 70 2.5 67.5844 2.5 62.7532V15.2468C2.5 10.4156 5.07143 8 10.2143 8Z" fill="#232D3A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke="#EDF2F8"/>
+<path id="Calendar header" d="M10.2143 8H66.7857C71.9286 8 74.5 10.4545 74.5 15.3636V26H2.5V15.3636C2.5 10.4545 5.07143 8 10.2143 8Z" fill="#9DBFE3" stroke-width="4" stroke="#EDF2F8"/>
+<path id="Binding" d="M20 2.5C21.1046 2.5 22 3.39543 22 4.5V19.5C22 20.6046 21.1046 21.5 20 21.5C18.8954 21.5 18 20.6046 18 19.5V4.5C18 3.39543 18.8954 2.5 20 2.5Z" fill="#9DBFE3" stroke="#46566C"/>
+<path id="Binding_2" d="M57 2.5C58.1046 2.5 59 3.39543 59 4.5V19.5C59 20.6046 58.1046 21.5 57 21.5C55.8954 21.5 55 20.6046 55 19.5V4.5C55 3.39543 55.8954 2.5 57 2.5Z" fill="#9DBFE3" stroke="#46566C"/>
+<rect id="Date" x="16.5" y="38" width="9" height="9" rx="1.886" fill="#9DBFE3"/>
+<rect id="Date_2" x="33.5" y="38" width="9" height="9" rx="1.886" fill="#9DBFE3"/>
+<rect id="Date_3" x="16.5" y="52" width="9" height="9" rx="1.886" fill="#9DBFE3"/>
+<rect id="Date_4" x="33.5" y="52" width="9" height="9" rx="1.886" fill="#9DBFE3"/>
+</g>
+</svg>

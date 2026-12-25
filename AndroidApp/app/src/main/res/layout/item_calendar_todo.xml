@@ -1,47 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scheduleChipRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:padding="12dp">
+    android:layout_marginBottom="8dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="28dp"
+    android:orientation="horizontal">
 
-    <!-- 완료 여부, 내용, 마감 날짜·시각, 수정 시각을 보여 주는 일정 행입니다. -->
-    <CheckBox
-        android:id="@+id/todoCheckBox"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_vertical" />
+    <View
+        android:id="@+id/scheduleChipBar"
+        android:layout_width="4dp"
+        android:layout_height="match_parent"
+        android:minHeight="28dp"
+        android:background="@color/schedule_blue_strong" />
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/todoText"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingVertical="5dp"
+        android:textColor="@color/text_primary"
+        android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/todoText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="17sp" />
-
-        <TextView
-            android:id="@+id/todoDate"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#555555"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/todoUpdatedAt"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#777777"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <Button
-        android:id="@+id/deleteTodoButton"
+    <TextView
+        android:id="@+id/todoTimeText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="삭제" />
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="11sp"
+        android:visibility="gone" />
 </LinearLayout>
+

@@ -15,12 +15,19 @@ public static class NoteEndpoints
             Results.Ok(await repository.GetAllAsync()));
 
         // 빈 내용은 거부하고 새 메모를 생성합니다.
-        notes.MapPost("/", async (SaveNoteRequest request, INoteRepository repository) =>
+        notes.MapPost("/", async (SaveNoteRequest request, HttpRequest http, INoteRepository repository) =>
         {
             if (string.IsNullOrWhiteSpace(request.Text))
                 return Results.BadRequest(new { message = "메모를 입력해 주세요." });
 
-            var note = await repository.AddAsync(request.Text);
+            Guid? requestId = null;
+            if (http.Headers.TryGetValue("Idempotency-Key", out var key))
+            {
+                if (!Guid.TryParseExact(key.ToString(), "D", out var parsed) || parsed == Guid.Empty)
+                    return Results.BadRequest(new { message = "메모 저장 요청 식별자가 올바르지 않습니다." });
+                requestId = parsed;
+            }
+            var note = await repository.AddAsync(request.Text, requestId);
             return Results.Created($"/api/notes/{note.Id}", note);
         });
 

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background_app">#FDFDFC</color>
+    <color name="surface_card">#FFFFFF</color>
+    <color name="surface_elevated">#FFFFFF</color>
+    <color name="surface_input">#FFFFFF</color>
+    <color name="surface_disabled">#F3F5F8</color>
+    <color name="surface_soft_blue">#DCE8F5</color>
+
+    <color name="text_primary">#344052</color>
+    <color name="text_secondary">#596A7F</color>
+    <color name="text_muted">#596A7F</color>
+    <color name="text_disabled">#9AA8B8</color>
+    <color name="text_on_accent">#344052</color>
+
+    <color name="border_subtle">#E5E9EE</color>
+    <color name="border_default">#C8D8EC</color>
+    <color name="border_card_soft">#E4EBF3</color>
+    <color name="border_input_memo">#DCE8F5</color>
+
+    <color name="accent_primary">#91B5D9</color>
+    <color name="menu_rest">#BBCFE8</color>
+    <color name="menu_pressed">#A8C0DA</color>
+    <color name="menu_text">#344052</color>
+
+    <color name="status_error">#B84040</color>
+    <color name="toggle_on">#91B5D9</color>
+    <color name="toggle_off">#DCE2E9</color>
+    <color name="control_knob">#FFFFFF</color>
+    <color name="overlay_scrim">#1F000000</color>
+
+    <color name="schedule_blue_strong">#6B99C7</color>
+    <color name="schedule_blue_soft">#DDEBF8</color>
+    <color name="schedule_orange_strong">#C78457</color>
+    <color name="schedule_orange_soft">#F9EAE0</color>
+    <color name="schedule_green_strong">#4EA278</color>
+    <color name="schedule_green_soft">#DFF6EB</color>
+    <color name="schedule_purple_strong">#A585D1</color>
+    <color name="schedule_purple_soft">#EFE8F9</color>
+    <color name="schedule_pink_strong">#CD7A95</color>
+    <color name="schedule_pink_soft">#F9E5EC</color>
+</resources>

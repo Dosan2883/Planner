@@ -6,6 +6,10 @@ public sealed class CalendarTodo
     public Guid Id { get; set; }
     public DateOnly Date { get; set; }
     public string Text { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string ColorKey { get; set; } = "blue";
+    public bool HasTime { get; set; } = true;
+    public TimeOnly? StartTime { get; set; }
     public TimeOnly DueTime { get; set; } = new(23, 59);
     public bool IsCompleted { get; set; }
     public List<CalendarSubtask> Subtasks { get; set; } = [];

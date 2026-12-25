@@ -1,107 +1,71 @@
-using System.Text.Json;
 using Planner.SyncServer.Models;
 using Planner.SyncServer.Storage;
 
 namespace Planner.SyncServer.Repositories;
 
-// R2의 JSON 메모 목록을 관리하고 세마포어로 읽기·수정·쓰기를 직렬화합니다.
+// JSON 메모 목록의 읽기·수정·쓰기를 직렬화합니다.
 public sealed class JsonNoteRepository : INoteRepository
 {
-    private const string ObjectKey = "notes.json";
-    private readonly IR2ObjectStore _objectStore;
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+    private readonly JsonListStore<Note> _store;
 
-    public JsonNoteRepository(IR2ObjectStore objectStore) => _objectStore = objectStore;
+    public JsonNoteRepository(IObjectStore objectStore) =>
+        _store = new JsonListStore<Note>(objectStore, "notes.json");
 
     // 저장된 메모를 최근 수정 순으로 반환합니다.
     public async Task<IReadOnlyList<Note>> GetAllAsync()
     {
-        await _gate.WaitAsync();
-        try
+        return await _store.ExecuteAsync(async () =>
         {
-            var notes = await ReadAsync();
-            return notes.OrderByDescending(note => note.UpdatedAt).ToList();
-        }
-        finally
-        {
-            _gate.Release();
-        }
+            var notes = await _store.ReadAsync();
+            return (IReadOnlyList<Note>)notes.OrderByDescending(note => note.UpdatedAt).ToList();
+        });
     }
 
     // 새 메모에 ID와 UTC 수정 시각을 부여해 저장합니다.
-    public async Task<Note> AddAsync(string text)
+    public async Task<Note> AddAsync(string text, Guid? requestId = null)
     {
-        await _gate.WaitAsync();
-        try
+        return await _store.ExecuteAsync(async () =>
         {
-            var notes = await ReadAsync();
+            var notes = await _store.ReadAsync();
+            if (requestId is { } id && notes.FirstOrDefault(note => note.Id == id) is { } existing)
+                return existing;
             var note = new Note
             {
-                Id = Guid.NewGuid(),
-                Text = text.Trim(),
+                Id = requestId ?? Guid.NewGuid(),
+                Text = text,
                 UpdatedAt = DateTimeOffset.UtcNow
             };
             notes.Add(note);
-            await WriteAsync(notes);
+            await _store.WriteAsync(notes);
             return note;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
 
     // 기존 메모의 내용과 수정 시각을 갱신합니다.
     public async Task<Note?> UpdateAsync(Guid id, string text)
     {
-        await _gate.WaitAsync();
-        try
+        return await _store.ExecuteAsync(async () =>
         {
-            var notes = await ReadAsync();
+            var notes = await _store.ReadAsync();
             var note = notes.FirstOrDefault(item => item.Id == id);
             if (note is null) return null;
 
-            note.Text = text.Trim();
+            note.Text = text;
             note.UpdatedAt = DateTimeOffset.UtcNow;
-            await WriteAsync(notes);
+            await _store.WriteAsync(notes);
             return note;
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        });
     }
 
     // 지정 ID의 메모를 제거하고 실제 변경이 있을 때 저장합니다.
     public async Task<bool> DeleteAsync(Guid id)
     {
-        await _gate.WaitAsync();
-        try
+        return await _store.ExecuteAsync(async () =>
         {
-            var notes = await ReadAsync();
+            var notes = await _store.ReadAsync();
             var removed = notes.RemoveAll(note => note.Id == id) > 0;
-            if (removed) await WriteAsync(notes);
+            if (removed) await _store.WriteAsync(notes);
             return removed;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    // R2에서 메모 JSON을 읽고 객체가 없으면 빈 목록을 돌려줍니다.
-    private async Task<List<Note>> ReadAsync()
-    {
-        var content = await _objectStore.GetAsync(ObjectKey);
-        return content is null
-            ? []
-            : JsonSerializer.Deserialize<List<Note>>(content, _jsonOptions) ?? [];
-    }
-
-    // 메모 목록 전체를 JSON으로 직렬화해 R2에 기록합니다.
-    private async Task WriteAsync(List<Note> notes)
-    {
-        await _objectStore.PutAsync(ObjectKey, JsonSerializer.Serialize(notes, _jsonOptions));
+        });
     }
 }

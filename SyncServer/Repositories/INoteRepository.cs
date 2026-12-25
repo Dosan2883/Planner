@@ -6,7 +6,7 @@ namespace Planner.SyncServer.Repositories;
 public interface INoteRepository
 {
     Task<IReadOnlyList<Note>> GetAllAsync();
-    Task<Note> AddAsync(string text);
+    Task<Note> AddAsync(string text, Guid? requestId = null);
     Task<Note?> UpdateAsync(Guid id, string text);
     Task<bool> DeleteAsync(Guid id);
 }

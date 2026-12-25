@@ -6,4 +6,21 @@ public sealed class SaveCalendarTodoRequest
     public DateOnly Date { get; set; }
     public string Text { get; set; } = string.Empty;
     public TimeOnly? DueTime { get; set; }
+    public string? Description { get; set; }
+    public string? ColorKey { get; set; }
+    public bool? HasTime { get; set; }
+
+    private TimeOnly? _startTime;
+    public TimeOnly? StartTime
+    {
+        get => _startTime;
+        init
+        {
+            _startTime = value;
+            HasStartTimeField = true;
+        }
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasStartTimeField { get; private set; }
 }
