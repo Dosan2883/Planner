@@ -6,6 +6,8 @@ type Draft = {
   key: string;
   address: string;
   id?: string;
+  version?: number;
+  conflict?: NoteDto;
   text: string;
   saved: string;
   error?: string;
@@ -51,6 +53,15 @@ export class NotesView {
     }
   }
 
+  resetConnection(error?: ApiResult<never>): void {
+    clearTimeout(this.timer);
+    this.request++;
+    this.draft = undefined;
+    this.drafts.clear();
+    this.result = error;
+    this.render();
+  }
+
   async refresh(snapshot?: ApiResult<NoteDto[]>): Promise<void> {
     if (!this.root) return;
     const request = ++this.request;
@@ -91,7 +102,7 @@ export class NotesView {
     const address = this.address();
     const key = existing?.key ?? note?.id ?? crypto.randomUUID();
     const original = note?.text ?? "";
-    this.draft = existing ?? this.drafts.get(address + "/" + key) ?? { key, address, id: note?.id, text: original, saved: original };
+    this.draft = existing ?? this.drafts.get(address + "/" + key) ?? { key, address, id: note?.id, version: note?.version, text: original, saved: original };
     this.drafts.set(address + "/" + key, this.draft);
     this.render();
     this.root?.querySelector("textarea")?.focus();
@@ -100,7 +111,7 @@ export class NotesView {
   private scheduleSave(): void {
     clearTimeout(this.timer);
     const draft = this.draft;
-    if (draft && this.settings()?.memo.autoSave && !draft.pending && !draft.deleting && draft.text.trim() && draft.text !== draft.saved) {
+    if (draft && this.settings()?.memo.autoSave && !draft.pending && !draft.deleting && !draft.conflict && draft.text.trim() && draft.text !== draft.saved) {
       this.timer = setTimeout(() => { void this.save(draft); }, 700);
     }
   }
@@ -119,14 +130,23 @@ export class NotesView {
     draft.error = undefined;
     draft.pending = (async () => {
       try {
-        const result = draft.id ? await api.notes.update(draft.id, text) : await api.notes.create(text, draft.key);
-        if (!result.ok) { draft.error = result.message; return false; }
+        const result = draft.id ? await api.notes.update(draft.id, text, draft.version) : await api.notes.create(text, draft.key);
+        if (!result.ok) {
+          draft.error = result.message;
+          if (result.kind === "conflict") {
+            draft.conflict = result.current;
+            if (this.draft === draft) this.render();
+          }
+          return false;
+        }
         draft.id = result.value.id;
+        draft.version = result.value.version;
         draft.saved = result.value.text;
         if (draft.saved !== text && draft.address === this.address()) {
-          const update = await api.notes.update(draft.id, text);
+          const update = await api.notes.update(draft.id, text, draft.version);
           if (!update.ok) { draft.error = update.message; return false; }
           draft.saved = update.value.text;
+          draft.version = update.value.version;
         }
         return true;
       } catch {
@@ -152,7 +172,7 @@ export class NotesView {
       if (this.settings()?.memo.confirmDelete && !await confirmAction(this.root, "이 메모를 삭제할까요?", "삭제")) return;
       if (draft.address !== this.address()) return;
       if (draft.id) {
-        const result = await api.notes.remove(draft.id);
+        const result = await api.notes.remove(draft.id, draft.version);
         if (!result.ok) { draft.error = result.message; return; }
       }
       this.drafts.delete(draft.address + "/" + draft.key);
@@ -231,6 +251,19 @@ export class NotesView {
     const save = button("저장", () => { void this.save(draft); }, "primary-action");
     save.dataset.memoSave = "";
     actions.append(back, save);
+    if (draft.conflict) {
+      actions.append(button("서버 최신본 반영", () => {
+        const current = draft.conflict;
+        if (!current) return;
+        this.drafts.delete(draft.address + "/" + draft.key);
+        this.edit(current);
+      }), button("내 초안을 새 메모로 저장", () => {
+        this.drafts.delete(draft.address + "/" + draft.key);
+        const copy = { key: crypto.randomUUID(), address: draft.address, saved: "", text: draft.text };
+        this.edit(undefined, copy);
+        void this.save(copy);
+      }));
+    }
     editor.append(toolbar, paper, actions);
     this.root.append(editor);
     fit();

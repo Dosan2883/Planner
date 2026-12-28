@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.example.planner.R
+import com.example.planner.core.network.NetworkConfig
 import com.example.planner.core.settings.PlannerSettings
 import com.example.planner.core.settings.StartScreen
 import com.example.planner.databinding.ViewSettingsBinding
@@ -26,6 +27,8 @@ class SettingsController(
     private val onBack: () -> Unit,
     private val onUpdateSettings: (PlannerSettings) -> Unit,
     private val onSyncNow: () -> Unit,
+    private val onManageDevices: () -> Unit,
+    private val onGeneratePairing: () -> Unit,
     private val onBackup: () -> Unit,
     private val onResetAll: () -> Unit
 ) {
@@ -110,13 +113,9 @@ class SettingsController(
         rowServerAddress.setOnClickListener { showServerAddressDialog() }
         buttonSyncNow.setOnClickListener { onSyncNow() }
 
-        rowConnectedDevices.setOnClickListener {
-            showInfoDialog("연결된 기기", "현재 Android 기기가 동기화 서버(${currentSettings.serverBaseUrl})에 연결되도록 설정되어 있습니다.")
-        }
-        buttonConnectDevice.setOnClickListener { showServerAddressDialog() }
-        buttonGenerateQr.setOnClickListener {
-            showInfoDialog("QR 코드 생성", "동기화 서버 주소:\n${currentSettings.serverBaseUrl}\n\nQR 코드 페어링 기능은 추후 업데이트될 예정입니다.")
-        }
+        rowConnectedDevices.setOnClickListener { onManageDevices() }
+        buttonConnectDevice.setOnClickListener { onManageDevices() }
+        buttonGenerateQr.setOnClickListener { onGeneratePairing() }
 
         buttonBackupData.setOnClickListener { onBackup() }
         buttonRestoreData.setOnClickListener {
@@ -229,7 +228,7 @@ class SettingsController(
         val input = EditText(context).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(currentSettings.serverBaseUrl)
-            hint = "http://192.168.0.10:5050"
+            hint = "https://planner.example.com"
             setSelection(text.length)
         }
         AlertDialog.Builder(context)
@@ -237,13 +236,13 @@ class SettingsController(
             .setView(input)
             .setNegativeButton("취소", null)
             .setPositiveButton("저장") { _, _ ->
-                val raw = input.text.toString().trim().trimEnd('/')
-                if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                val raw = NetworkConfig.normalize(input.text.toString())
+                if (raw != null) {
                     onUpdateSettings(currentSettings.copy(serverBaseUrl = raw))
                     showSyncStatus("서버 주소를 저장했습니다.")
                     onSyncNow()
                 } else {
-                    showSyncStatus("http:// 또는 https://로 시작하는 주소를 입력해 주세요.")
+                    showSyncStatus("공용 서버의 HTTPS 주소를 입력해 주세요.")
                 }
             }
             .show()

@@ -12,7 +12,10 @@ public sealed class JsonNoteRepository : INoteRepository
         _store = new JsonListStore<Note>(objectStore, "notes.json");
 
     // 저장된 메모를 최근 수정 순으로 반환합니다.
-    public async Task<IReadOnlyList<Note>> GetAllAsync()
+    public async Task<Note?> GetAsync(Guid spaceId, Guid id) =>
+        (await GetAllAsync(spaceId)).FirstOrDefault(item => item.Id == id);
+
+    public async Task<IReadOnlyList<Note>> GetAllAsync(Guid spaceId, DateTimeOffset? updatedAfter = null)
     {
         return await _store.ExecuteAsync(async () =>
         {
@@ -22,7 +25,7 @@ public sealed class JsonNoteRepository : INoteRepository
     }
 
     // 새 메모에 ID와 UTC 수정 시각을 부여해 저장합니다.
-    public async Task<Note> AddAsync(string text, Guid? requestId = null)
+    public async Task<Note> AddAsync(Guid spaceId, string text, Guid? requestId = null)
     {
         return await _store.ExecuteAsync(async () =>
         {
@@ -42,7 +45,7 @@ public sealed class JsonNoteRepository : INoteRepository
     }
 
     // 기존 메모의 내용과 수정 시각을 갱신합니다.
-    public async Task<Note?> UpdateAsync(Guid id, string text)
+    public async Task<Note?> UpdateAsync(Guid spaceId, Guid id, string text, int? expectedVersion = null)
     {
         return await _store.ExecuteAsync(async () =>
         {
@@ -58,7 +61,7 @@ public sealed class JsonNoteRepository : INoteRepository
     }
 
     // 지정 ID의 메모를 제거하고 실제 변경이 있을 때 저장합니다.
-    public async Task<bool> DeleteAsync(Guid id)
+    public async Task<bool> DeleteAsync(Guid spaceId, Guid id, int? expectedVersion = null)
     {
         return await _store.ExecuteAsync(async () =>
         {

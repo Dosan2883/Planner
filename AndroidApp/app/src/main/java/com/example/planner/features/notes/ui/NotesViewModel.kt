@@ -1,9 +1,13 @@
 package com.example.planner.features.notes.ui
 
+import com.example.planner.core.auth.DeviceConnection
+import com.example.planner.core.network.ApiFailure
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.planner.features.notes.data.NoteRepository
 import com.example.planner.features.notes.model.Note
+import com.example.planner.features.notes.data.parseNote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +18,10 @@ class NotesViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(NotesUiState())
     val state: StateFlow<NotesUiState> = _state.asStateFlow()
+
+    fun clearConnection(message: String?) {
+        _state.value = NotesUiState(status = message ?: "서버 연결 대기 중")
+    }
 
     init {
         refresh()
@@ -28,10 +36,12 @@ class NotesViewModel(
     }
 
     fun refresh(onComplete: ((Boolean) -> Unit)? = null) {
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)
             try {
                 val notes = repository.getAll().sortedByDescending { it.updatedAt }
+                if (generation != DeviceConnection.generation) return@launch
                 val selected = _state.value.selectedNoteId
                     ?.takeIf { id -> notes.any { it.id == id } }
                     ?: notes.firstOrNull()?.id
@@ -43,6 +53,8 @@ class NotesViewModel(
                 )
                 onComplete?.invoke(true)
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 _state.value = _state.value.copy(
                     status = "서버 연결 실패: ${exception.message}",
                     isLoading = false
@@ -57,12 +69,15 @@ class NotesViewModel(
         text: String,
         idempotencyKey: String,
         onSaved: (Note) -> Unit = {},
-        onError: (String) -> Unit = {}
+        onError: (String) -> Unit = {},
+        version: Int? = null,
+        onConflict: (Note) -> Unit = {}
     ) {
         if (text.isBlank()) {
             _state.value = _state.value.copy(saveStatus = MemoSaveStatus.UNSAVED)
             return
         }
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(
                 saveStatus = MemoSaveStatus.SAVING,
@@ -73,8 +88,9 @@ class NotesViewModel(
                 val saved = if (id == null) {
                     repository.add(text, idempotencyKey)
                 } else {
-                    repository.update(id, text)
+                    repository.update(id, text, version)
                 }
+                if (generation != DeviceConnection.generation) return@launch
                 val updatedList = (listOf(saved) + _state.value.notes.filterNot { it.id == saved.id })
                     .sortedByDescending { it.updatedAt }
                 _state.value = _state.value.copy(
@@ -86,6 +102,8 @@ class NotesViewModel(
                 )
                 onSaved(saved)
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 val message = exception.message ?: "메모를 저장하지 못했습니다."
                 _state.value = _state.value.copy(
                     saveStatus = MemoSaveStatus.FAILED,
@@ -93,15 +111,18 @@ class NotesViewModel(
                     isLoading = false
                 )
                 onError(message)
+                if (exception is ApiFailure && exception.status == 409) exception.current?.let { onConflict(parseNote(it)) }
             }
         }
     }
 
-    fun deleteById(id: String, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}) {
+    fun deleteById(id: String, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}, version: Int? = null) {
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "삭제 중...", isLoading = true)
             try {
-                repository.delete(id)
+                repository.delete(id, version)
+                if (generation != DeviceConnection.generation) return@launch
                 val remaining = _state.value.notes.filterNot { it.id == id }
                 _state.value = _state.value.copy(
                     notes = remaining,
@@ -112,6 +133,8 @@ class NotesViewModel(
                 )
                 onDeleted()
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 val message = exception.message ?: "메모를 삭제하지 못했습니다."
                 _state.value = _state.value.copy(
                     status = message,
@@ -123,11 +146,16 @@ class NotesViewModel(
     }
 
     fun deleteAll(onComplete: (Boolean) -> Unit = {}) {
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "초기화 중...", isLoading = true)
             try {
                 val existing = _state.value.notes
-                existing.forEach { note -> repository.delete(note.id) }
+                existing.forEach { note ->
+                    if (generation != DeviceConnection.generation) return@launch
+                    repository.delete(note.id, note.version)
+                }
+                if (generation != DeviceConnection.generation) return@launch
                 _state.value = _state.value.copy(
                     notes = emptyList(),
                     selectedNoteId = null,
@@ -137,6 +165,8 @@ class NotesViewModel(
                 )
                 onComplete(true)
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 _state.value = _state.value.copy(
                     status = "서버 연결 실패: ${exception.message}",
                     isLoading = false

@@ -1,4 +1,5 @@
 import type { PlannerSettings, SettingsPatch, SyncOutcome } from "../shared/contracts";
+import { DevicesView } from "./devicesView";
 import { dateAndTime, type ImageMarkup } from "./dom";
 
 const categories = { screen: "일반", dday: "캘린더·메모", sync: "동기화·기기", data: "데이터 관리" } as const;
@@ -20,6 +21,7 @@ export class SettingsView {
   private message = "";
   private syncMessage = "";
   private busy = false;
+  private devices = new DevicesView();
 
   constructor(private readonly image: ImageMarkup) {}
 
@@ -36,6 +38,15 @@ export class SettingsView {
     this.root?.removeEventListener("click", this.click);
     this.root?.removeEventListener("submit", this.submit);
     this.root = undefined;
+  }
+
+  connectionChanged(message?: string): void {
+    if (message) {
+      this.syncMessage = message;
+      this.devices.close();
+    }
+    this.renderStatus();
+    void this.devices.refresh();
   }
 
   initialize(info: Awaited<ReturnType<typeof api.settings.get>>): void {
@@ -91,10 +102,11 @@ export class SettingsView {
         option("Wi-Fi에서만 동기화", "wifi", false, "준비 중", true) +
         '<div class="setting-row"><span>마지막 동기화</span><span class="setting-muted" data-sync-time></span></div><button class="setting-button" data-sync="run">지금 동기화</button><p class="setting-help" data-sync-status role="status"></p>') +
         section("동기화 서버", '<p class="setting-help">Windows 서버 앱을 다운로드해 실행한 뒤 연결을 테스트하세요. 같은 PC에서는 기본 주소를 사용합니다.</p><button class="setting-button" data-sync="download">서버 앱 다운로드</button>') +
-        section("기기 관리", '<p class="setting-help">기기 등록이 준비 중입니다.</p>'),
+        section("기기 관리", '<div data-devices></div>'),
       data: () => section("데이터 관리", '<button class="setting-button" disabled>데이터 백업</button><button class="setting-button" disabled>데이터 복원</button><button class="setting-button danger" disabled>전체 데이터 초기화</button>'),
     };
     panel.innerHTML = '<p class="setting-help" data-settings-message role="status"></p>' + panels[this.category]();
+    this.devices.mount(panel.querySelector<HTMLElement>("[data-devices]") ?? undefined);
     const url = panel.querySelector<HTMLInputElement>("[name=baseUrl]");
     if (url) { url.value = previousAddress ?? s.sync.baseUrl; if (addressFocused) url.focus(); }
     const version = panel.querySelector("[data-app-version]");

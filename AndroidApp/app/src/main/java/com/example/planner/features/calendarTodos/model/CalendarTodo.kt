@@ -9,6 +9,7 @@ data class CalendarTodo(
     val isCompleted: Boolean,
     val subtasks: List<CalendarSubtask>,
     val updatedAt: String,
+    val version: Int? = null,
     val description: String = "",
     val colorKey: String = "blue",
     val hasTime: Boolean = true,

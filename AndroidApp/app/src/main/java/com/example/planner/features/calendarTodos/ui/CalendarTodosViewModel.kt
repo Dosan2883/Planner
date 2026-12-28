@@ -1,5 +1,8 @@
 package com.example.planner.features.calendarTodos.ui
 
+import com.example.planner.core.auth.DeviceConnection
+import com.example.planner.core.network.ApiFailure
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.planner.features.calendarTodos.data.CalendarTodoRepository
@@ -11,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.UUID
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
@@ -23,6 +27,10 @@ class CalendarTodosViewModel(
     private val _state = MutableStateFlow(CalendarTodosUiState())
     private var loadVersion = 0
     val state: StateFlow<CalendarTodosUiState> = _state.asStateFlow()
+
+    fun clearConnection(message: String?) {
+        _state.value = CalendarTodosUiState(status = message ?: "서버 연결 대기 중")
+    }
 
     init {
         refresh()
@@ -90,7 +98,10 @@ class CalendarTodosViewModel(
         startTimeText: String,
         endTimeText: String,
         onSaved: () -> Unit = {},
-        onError: (String) -> Unit = {}
+        onError: (String) -> Unit = {},
+        version: Int? = null,
+        requestId: String = UUID.randomUUID().toString(),
+        onConflict: () -> Unit = {}
     ) {
         val trimmedText = text.trim()
         if (trimmedText.isBlank()) {
@@ -136,14 +147,16 @@ class CalendarTodosViewModel(
             }
         }
 
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)
             try {
                 val saved = if (editingId == null) {
-                    repository.add(date, trimmedText, parsedDue, description.trim(), colorKey, hasTime, parsedStart)
+                    repository.add(date, trimmedText, parsedDue, description.trim(), colorKey, hasTime, parsedStart, requestId)
                 } else {
-                    repository.update(editingId, date, trimmedText, parsedDue, description.trim(), colorKey, hasTime, parsedStart)
+                    repository.update(editingId, date, trimmedText, parsedDue, description.trim(), colorKey, hasTime, parsedStart, version)
                 }
+                if (generation != DeviceConnection.generation) return@launch
                 val current = _state.value
                 val updatedAll = current.allTodos.filterNot { it.id == saved.id } + saved
                 val synced = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))
@@ -159,15 +172,18 @@ class CalendarTodosViewModel(
                 )
                 onSaved()
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 val message = exception.message ?: "일정을 저장하지 못했습니다."
                 _state.value = _state.value.copy(status = message, isLoading = false)
                 onError(message)
+                if (exception is ApiFailure && exception.status == 409 && exception.current != null) onConflict()
             }
         }
     }
 
-    fun toggleTodo(id: String, isCompleted: Boolean) = runTask {
-        val updated = repository.setCompletion(id, !isCompleted)
+    fun toggleTodo(id: String, isCompleted: Boolean, version: Int?) = runTask {
+        val updated = repository.setCompletion(id, !isCompleted, version)
         val current = _state.value
         val updatedAll = current.allTodos.map { if (it.id == updated.id) updated else it }
         rebuildDerived(current, updatedAll, "완료 상태를 저장했습니다.")
@@ -177,7 +193,8 @@ class CalendarTodosViewModel(
         val updated = repository.setSubtaskCompletion(
             subtask.parentId,
             subtask.id,
-            !subtask.isCompleted
+            !subtask.isCompleted,
+            subtask.parentVersion
         )
         val current = _state.value
         val updatedAll = current.allTodos.map { if (it.id == updated.id) updated else it }
@@ -185,16 +202,9 @@ class CalendarTodosViewModel(
     }
 
     fun deleteSubtask(subtask: DdaySubtask) = runTask {
-        repository.deleteSubtask(subtask.parentId, subtask.id)
-        val current = _state.value
-        val updatedAll = current.allTodos.map { todo ->
-            if (todo.id == subtask.parentId) {
-                todo.copy(subtasks = todo.subtasks.filterNot { it.id == subtask.id })
-            } else {
-                todo
-            }
-        }
-        rebuildDerived(current, updatedAll, "세부 할 일을 삭제했습니다.")
+        repository.deleteSubtask(subtask.parentId, subtask.id, subtask.parentVersion)
+        val updatedAll = repository.getAll()
+        rebuildDerived(_state.value, updatedAll, "세부 할 일을 삭제했습니다.")
     }
 
     fun delete(
@@ -202,15 +212,19 @@ class CalendarTodosViewModel(
         onDone: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "삭제 중...", isLoading = true)
             try {
-                repository.delete(todo.id)
+                repository.delete(todo.id, todo.version)
+                if (generation != DeviceConnection.generation) return@launch
                 val current = _state.value
                 val updatedAll = current.allTodos.filterNot { it.id == todo.id }
                 _state.value = rebuildDerived(current, updatedAll, "일정을 삭제했습니다.")
                 onDone()
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 val message = exception.message ?: "일정을 삭제하지 못했습니다."
                 _state.value = _state.value.copy(status = message, isLoading = false)
                 onError(message)
@@ -270,12 +284,17 @@ class CalendarTodosViewModel(
         onComplete: ((Boolean) -> Unit)? = null,
         task: suspend () -> CalendarTodosUiState
     ) {
+        val generation = DeviceConnection.generation
         viewModelScope.launch {
             _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)
             try {
-                _state.value = task()
+                val next = task()
+                if (generation != DeviceConnection.generation) return@launch
+                _state.value = next
                 onComplete?.invoke(true)
             } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
                 _state.value = _state.value.copy(
                     status = "서버 연결 실패: ${exception.message}",
                     isLoading = false

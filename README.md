@@ -29,7 +29,7 @@ npm start
 
 Windows 배포본은 **설정 → 동기화·기기 → 서버 앱 다운로드**에서 .NET 런타임을 포함한 서버 실행 파일을 저장할 수 있습니다. 배포본을 만들려면 [DesktopElectron 실행·배포 안내](DesktopElectron/README.md)를 참고하세요.
 
-기본 수신 주소는 이 PC의 루프백입니다. 같은 네트워크의 다른 기기를 직접 연결하려면 서버를 `--urls http://<서버-PC의-IPv4>:5050`로 실행하고 클라이언트에 같은 주소를 설정합니다. 이 모드의 API는 인증 없이 접근할 수 있으므로 신뢰할 수 있는 로컬 네트워크에서 사용하세요.
+기본 `single_user` 모드는 서버를 실행하는 PC의 루프백에서 사용합니다. 다른 기기를 연결하려면 `multi_user` 모드의 HTTPS 공용 서버를 설정하고, 각 앱의 **설정 → 동기화·기기**에서 동기화 공간을 만들거나 일회용 코드로 연결하세요. [공용 서버 배포·백업 안내](deploy/README.md)
 
 ### 기존 R2 저장소 사용
 
@@ -63,13 +63,7 @@ Android Studio에서 `AndroidApp` 폴더를 열고 핸드폰 앱을 실행할 �
 
 서버는 `notes.json`과 `calendar-todos.json` 객체를 R2 버킷에 저장합니다. 기존 서버 로컬 `data` 폴더에 JSON 파일이 있고 R2에 같은 객체가 없으면 서버 시작 시 해당 파일을 R2로 한 번 옮깁니다. R2에 객체가 이미 있으면 그 데이터를 유지합니다.
 
-핸드폰에서 실제 기기로 테스트할 때는 `AndroidApp/app/src/main/java/com/example/planner/core/network/NetworkConfig.kt`의 서버 주소가 현재 PC의 Wi-Fi IPv4 주소와 맞아야 합니다.
-
-예:
-
-```kotlin
-const val SERVER_BASE_URL = "http://192.168.219.113:5050"
-```
+Android 에뮬레이터에서는 `http://10.0.2.2:5050`으로 같은 PC의 로컬 서버에 연결합니다. 실제 Android 기기에서는 공용 서버의 HTTPS 주소를 사용합니다.
 
 ## 폴더 구조
 

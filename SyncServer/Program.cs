@@ -1,29 +1,66 @@
+using System.Net;
+using Planner.SyncServer.Data;
 using Planner.SyncServer.Endpoints;
 using Planner.SyncServer.Repositories;
 using Planner.SyncServer.Storage;
 
-var builder = WebApplication.CreateBuilder(args);
+var cli = args.FirstOrDefault() is "import-json" or "create-invite";
+var builder = WebApplication.CreateBuilder(cli ? [] : args);
+var multiUser = builder.Configuration["PLANNER_MODE"] switch
+{
+    null or "single_user" => false,
+    "multi_user" => true,
+    _ => throw new InvalidOperationException("Invalid PLANNER_MODE.")
+};
 
-// 로컬 저장소가 기본이며 기존 R2 저장소는 명시적으로 선택합니다.
 var useR2 = string.Equals(builder.Configuration["PLANNER_STORAGE"], "R2", StringComparison.OrdinalIgnoreCase);
 if (useR2) builder.Services.AddSingleton<IObjectStore, R2ObjectStore>();
 else builder.Services.AddSingleton<IObjectStore, LocalObjectStore>();
+
 if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
     builder.WebHost.UseUrls("http://127.0.0.1:5050");
-builder.Services.AddSingleton<INoteRepository, JsonNoteRepository>();
-builder.Services.AddSingleton<ICalendarTodoRepository, JsonCalendarTodoRepository>();
+if (multiUser) PublicServer.Configure(builder);
+else
+{
+    var urls = builder.Configuration["urls"] ?? "http://127.0.0.1:5050";
+    if (urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Any(url => !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.IsLoopback))
+        throw new InvalidOperationException("single_user mode accepts only loopback bindings.");
+    builder.Services.AddSingleton<INoteRepository, JsonNoteRepository>();
+    builder.Services.AddSingleton<ICalendarTodoRepository, JsonCalendarTodoRepository>();
+}
 
-var app = builder.Build();
+await using var app = builder.Build();
+if (cli)
+{
+    if (!multiUser) throw new InvalidOperationException("This command requires PLANNER_MODE=multi_user.");
+    await PublicServer.InitializeAsync(app);
+    Environment.ExitCode = await ServerCommands.RunAsync(app.Services, args);
+    return;
+}
 
-// 첫 요청 전에 기존 로컬 JSON 데이터가 아직 R2에 없으면 한 번 옮깁니다.
-if (useR2) await MigrateLegacyFilesAsync(app);
+if (multiUser)
+{
+    await PublicServer.InitializeAsync(app);
+    PublicServer.Use(app);
+}
+else
+{
+    if (useR2) await MigrateLegacyFilesAsync(app);
+    app.Use(async (context, next) =>
+    {
+        var ip = context.Connection.RemoteIpAddress;
+        if (ip is null || !IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        else
+            await next();
+    });
+}
 
-// 상태 확인과 메모·달력 할 일 API 경로를 앱에 등록합니다.
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapNoteEndpoints();
-app.MapCalendarTodoEndpoints();
-
-app.Run();
+app.MapNoteEndpoints(multiUser);
+app.MapCalendarTodoEndpoints(multiUser);
+await app.RunAsync();
 
 static async Task MigrateLegacyFilesAsync(WebApplication app)
 {

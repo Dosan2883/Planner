@@ -71,7 +71,7 @@ data class DdayTodo(
                 isUrgent = remainingDays <= 3L,
                 isCompleted = todo.isCompleted,
                 subtasks = todo.subtasks
-                    .map { DdaySubtask.from(todo.id, it) }
+                    .map { DdaySubtask.from(todo.id, todo.version, it) }
                     .filter { subtask ->
                         if (includePast) true
                         else runCatching { !LocalDate.parse(subtask.dueDate).isBefore(today) }.getOrDefault(false)

@@ -8,6 +8,8 @@ export interface NoteDto {
   id: string;
   text: string;
   updatedAt: string;
+  version?: number;
+  deletedAt?: string | null;
 }
 
 export interface CalendarSubtaskDto extends NoteDto {
@@ -63,8 +65,9 @@ export type SettingsPatch = {
 
 export type ApiError = {
   ok: false;
-  kind: "validation" | "missing" | "network" | "timeout" | "server" | "response" | "storage";
+  kind: "validation" | "missing" | "network" | "timeout" | "server" | "response" | "storage" | "unauthorized" | "forbidden" | "conflict" | "rate_limited";
   message: string;
+  current?: NoteDto | CalendarTodoDto;
 };
 export type ApiResult<T> = { ok: true; value: T } | ApiError;
 export type DataKind = "notes" | "todos";
@@ -76,3 +79,42 @@ export interface SyncOutcome {
   persistenceError?: string;
 }
 
+
+export interface DeviceConnection {
+  connected: true;
+  spaceId: string;
+  deviceId: string;
+  deviceName: string;
+  role: "primary" | "secondary";
+}
+
+export interface ConnectedDevice {
+  deviceId: string;
+  deviceName: string;
+  role: DeviceConnection["role"];
+  platform: string;
+  lastSeenAt: string;
+}
+
+export type PairingInfo = {
+  pairingId: string;
+  qrPayload: string | null;
+  manualCode: string | null;
+  expiresAt: string;
+};
+
+export interface PairingStatus {
+  status: string;
+  pendingDeviceName?: string | null;
+  pendingPlatform?: string | null;
+}
+
+export type DeviceAction =
+  | { kind: "status" | "devices" }
+  | { kind: "create" | "recover" | "claim"; deviceName: string; code?: string }
+  | { kind: "wait" }
+  | { kind: "issue"; mode: "manual" | "qr" }
+  | { kind: "pairing" | "approve" | "cancel" | "revoke" | "promote"; id: string };
+
+export type DeviceActionValue = DeviceConnection | ConnectedDevice[] | PairingInfo | PairingStatus
+  | { recoveryKey?: string | null } | null | undefined;

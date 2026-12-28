@@ -44,7 +44,7 @@ class ScheduleEditBottomSheet(
     private var startTimeText: String = editingTodo?.takeIf { it.hasTime }?.startTime?.take(5).orEmpty()
     private var endTimeText: String = editingTodo?.takeIf { it.hasTime }?.dueTime?.take(5).orEmpty()
 
-    fun show() {
+    fun show(): BottomSheetDialog {
         val dialog = BottomSheetDialog(context, R.style.ThemeOverlay_Planner_BottomSheet)
         val binding = BottomSheetScheduleEditBinding.inflate(LayoutInflater.from(context))
         dialog.setContentView(binding.root)
@@ -148,6 +148,7 @@ class ScheduleEditBottomSheet(
         }
 
         dialog.show()
+        return dialog
     }
 
     private fun updateTimeFields(binding: BottomSheetScheduleEditBinding, isAllDay: Boolean) {

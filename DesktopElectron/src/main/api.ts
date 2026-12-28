@@ -27,7 +27,8 @@ export function normalizeBaseUrl(value: unknown): string | null {
   if (typeof value !== "string" || !/^https?:\/\/[^/?#\\]+\/?$/i.test(value.trim())) return null;
   try {
     const url = new URL(value.trim());
-    return !url.username && !url.password && url.pathname === "/" ? url.origin : null;
+    const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+    return !url.username && !url.password && url.pathname === "/" && (local || url.protocol === "https:") ? url.origin : null;
   } catch { return null; }
 }
 
@@ -60,7 +61,12 @@ export const isHealth = (value: unknown): value is { status: "ok" } => record(va
 export const noContent = (value: unknown): value is undefined => value === undefined;
 
 export class ApiClient {
-  constructor(private readonly origin: string) {}
+  constructor(
+    private readonly origin: string,
+    private readonly token?: string,
+    private readonly onUnauthorized?: () => void,
+    private readonly isCurrent: () => boolean = () => true,
+  ) {}
 
   async request<T>(
     method: "GET" | "POST" | "PUT" | "DELETE",
@@ -68,15 +74,40 @@ export class ApiClient {
     validate: (value: unknown) => value is T,
     body?: object,
     idempotencyKey?: string,
+    expectedVersion?: unknown,
+    onCursor?: (value: string) => void,
   ): Promise<ApiResult<T>> {
     const signal = AbortSignal.timeout(5000);
     try {
+      if (normalizeBaseUrl(this.origin) !== this.origin || (this.token && !this.origin.startsWith("https://"))) {
+        return failure("validation", "공용 서버의 HTTPS 주소를 확인해 주세요.");
+      }
       const response = await fetch(this.origin + path, {
         method, redirect: "error", signal,
-        headers: body ? { "Content-Type": "application/json", ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }) } : undefined,
+        headers: {
+          ...(body && { "Content-Type": "application/json" }),
+          ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
+          ...(this.token && { Authorization: "Bearer " + this.token }),
+          ...(typeof expectedVersion === "number" && Number.isSafeInteger(expectedVersion) && expectedVersion > 0
+            ? { "If-Match": '"' + expectedVersion + '"' } : {}),
+        },
         body: body && JSON.stringify(body),
       });
+      if (!this.isCurrent()) return failure("unauthorized", "동기화 공간이 변경되었습니다.");
       if (!response.ok) {
+        if (response.status === 401) {
+          this.onUnauthorized?.();
+          return failure("unauthorized", "기기 연결이 해제되었습니다. 설정에서 다시 연결해 주세요.");
+        }
+        if (response.status === 403) return failure("forbidden", "이 작업을 할 권한이 없습니다. 초대 코드나 기기 권한을 확인해 주세요.");
+        if (response.status === 429) return failure("rate_limited", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.");
+        if (response.status === 409) {
+          const detail: unknown = await response.json().catch(() => null);
+          if (!this.isCurrent()) return failure("unauthorized", "동기화 공간이 변경되었습니다.");
+          const current = record(detail) && isNote(detail.current) ? detail.current : undefined;
+          const message = record(detail) && typeof detail.message === "string" ? detail.message : "서버의 최신 항목을 확인해 주세요.";
+          return { ...failure("conflict", message), current };
+        }
         if (response.status === 404) return failure("missing", "항목 또는 API 주소를 찾을 수 없습니다.");
         if (response.status === 400 || response.status === 422) {
           const detail: unknown = await response.json().catch(() => null);
@@ -89,7 +120,11 @@ export class ApiClient {
       if (method === "DELETE" && response.status !== 204) return failure("response", "삭제 응답을 확인할 수 없습니다.");
       const value: unknown = response.status === 204 ? undefined : await response.json().catch(() => null);
       if (signal.aborted) return failure("timeout", "서버 응답 시간이 초과되었습니다.");
-      return validate(value) ? success(value) : failure("response", "서버 응답 형식이 올바르지 않습니다.");
+      if (!this.isCurrent()) return failure("unauthorized", "동기화 공간이 변경되었습니다.");
+      if (!validate(value)) return failure("response", "서버 응답 형식이 올바르지 않습니다.");
+      const cursor = response.headers.get("X-Planner-Sync-At");
+      if (isTimestamp(cursor)) onCursor?.(cursor);
+      return success(value);
     } catch {
       return signal.aborted ? failure("timeout", "서버 응답 시간이 초과되었습니다.")
         : failure("network", "서버에 연결할 수 없습니다. 서버가 실행 중인지와 주소를 확인해 주세요.");

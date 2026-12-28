@@ -15,6 +15,10 @@ npm install
 npm start
 ```
 
+## 공용 서버 연결
+
+**설정 → 동기화·기기**에서 공용 서버의 HTTPS 주소를 저장하세요. 같은 화면에서 공간 생성, 일회용 코드 연결, 복구 키 사용과 기기 관리를 할 수 있습니다. [공용 서버 배포 안내](../deploy/README.md)
+
 ## Windows x64 배포
 
 `DesktopElectron`에서 다음 명령을 실행합니다.

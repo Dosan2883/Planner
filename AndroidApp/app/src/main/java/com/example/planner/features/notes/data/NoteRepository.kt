@@ -9,9 +9,9 @@ class NoteRepository(private val api: NoteApiClient = NoteApiClient()) {
     suspend fun getAll(): List<Note> = withContext(Dispatchers.IO) { api.getAll() }
     suspend fun add(text: String, idempotencyKey: String? = null): Note =
         withContext(Dispatchers.IO) { api.add(text, idempotencyKey) }
-    suspend fun update(id: String, text: String): Note =
-        withContext(Dispatchers.IO) { api.update(id, text) }
-    suspend fun delete(id: String) = withContext(Dispatchers.IO) { api.delete(id) }
+    suspend fun update(id: String, text: String, version: Int? = null): Note =
+        withContext(Dispatchers.IO) { api.update(id, text, version) }
+    suspend fun delete(id: String, version: Int? = null) = withContext(Dispatchers.IO) { api.delete(id, version) }
 }
 
 

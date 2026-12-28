@@ -89,9 +89,25 @@ export class CalendarView {
     this.renderDday();
   }
 
+  resetConnection(error?: ApiResult<never>): void {
+    this.allRequest++;
+    this.dayRequest++;
+    this.all = this.day = error;
+    this.actionError = "";
+    this.modalBusy = false;
+    this.closeEditor();
+    this.renderGrid();
+    this.renderAgenda();
+    this.renderDday();
+  }
+
   refresh(snapshot?: ApiResult<CalendarTodoDto[]>): void {
     void this.refreshAll(snapshot);
-    void this.refreshDay();
+    if (snapshot) {
+      this.dayRequest++;
+      this.day = snapshot.ok ? { ok: true, value: snapshot.value.filter(todo => todo.date === this.selected) } : snapshot;
+      this.renderAgenda();
+    } else void this.refreshDay();
   }
 
   private async refreshAll(snapshot?: ApiResult<CalendarTodoDto[]>): Promise<void> {
@@ -220,7 +236,7 @@ export class CalendarView {
   private todoCard(todo: CalendarTodoDto): HTMLElement {
     const card = element("article", "", "agenda-card");
     const header = element("div", "", "agenda-line");
-    const label = this.completion(todo.text, todo.isCompleted, value => this.change(() => api.todos.complete(todo.id, value)));
+    const label = this.completion(todo.text, todo.isCompleted, value => this.change(() => api.todos.complete(todo.id, value, todo.version)));
     header.append(element("i", "", "todo-dot todo-" + todo.colorKey), label);
     if (todo.hasTime) header.append(element("small", (todo.startTime ? timeLabel(todo.startTime) + " – " : "") + timeLabel(todo.dueTime)));
     header.append(this.action("편집", () => this.edit(todo)), this.action("삭제", () => {
@@ -230,9 +246,9 @@ export class CalendarView {
     if (todo.description) card.append(element("p", todo.description, "agenda-description"));
     for (const child of todo.subtasks) {
       const row = element("div", "", "agenda-line subtask");
-      row.append(this.completion(child.text, child.isCompleted, value => this.change(() => api.todos.completeSubtask(todo.id, child.id, value))),
+      row.append(this.completion(child.text, child.isCompleted, value => this.change(() => api.todos.completeSubtask(todo.id, child.id, value, todo.version))),
         element("small", (child.dueDate === todo.date ? "" : child.dueDate + " ") + timeLabel(child.dueTime)),
-        this.action("삭제", () => { void this.change(() => api.todos.removeSubtask(todo.id, child.id)); }));
+        this.action("삭제", () => { void this.change(() => api.todos.removeSubtask(todo.id, child.id, todo.version)); }));
       card.append(row);
     }
     card.append(this.action("세부 일정 추가", () => this.editSubtask(todo)));
@@ -262,7 +278,7 @@ export class CalendarView {
 
   private async deleteTodo(todo: CalendarTodoDto): Promise<void> {
     if (this.root && await confirmAction(this.root, "이 일정과 연결된 세부 일정이 함께 삭제됩니다.", "삭제")) {
-      await this.change(() => api.todos.remove(todo.id));
+      await this.change(() => api.todos.remove(todo.id, todo.version));
     }
   }
 
@@ -273,7 +289,10 @@ export class CalendarView {
     this.renderAgenda();
     try {
       const result = await action();
-      if (!result.ok) this.actionError = result.message;
+      if (!result.ok) {
+        this.actionError = result.message;
+        if (result.kind === "conflict") this.refresh();
+      }
       else {
         const updated = result.value;
         if (updated && this.day?.ok)
@@ -296,7 +315,7 @@ export class CalendarView {
     document.body.classList.remove("modal-open");
   }
 
-  private openEditor(title: string, markup: string, run: (form: HTMLFormElement) => Promise<ApiResult<unknown>>): HTMLFormElement | undefined {
+  private openEditor(title: string, markup: string, run: (form: HTMLFormElement, asCopy?: boolean) => Promise<ApiResult<unknown>>): HTMLFormElement | undefined {
     if (!this.root || this.modal) return;
     const address = this.settings()?.sync.baseUrl;
     const overlay = element("div", "", "schedule-overlay");
@@ -334,7 +353,22 @@ export class CalendarView {
         const request = run(form);
         fields.disabled = true;
         const result = await request;
-        if (!result.ok) { error.textContent = result.message; return; }
+        if (!result.ok) {
+          error.textContent = result.message;
+          if (result.kind === "conflict" && result.current && "subtasks" in result.current) {
+            const latest = result.current;
+            error.append(this.action("서버 최신본 열기", () => {
+              this.closeEditor();
+              this.edit(latest);
+            }), this.action("내 초안을 새 일정으로 저장", async () => {
+              const saved = await run(form, true);
+              if (saved.ok && this.modal === overlay) { this.closeEditor(); this.refresh(); }
+              else if (!saved.ok) error.textContent = saved.message;
+            }));
+            this.refresh();
+          }
+          return;
+        }
         this.modalBusy = false;
         this.closeEditor();
         this.refresh();
@@ -346,13 +380,14 @@ export class CalendarView {
   }
 
   private edit(todo?: CalendarTodoDto): void {
+    const requestId = crypto.randomUUID();
     let color = todo?.colorKey ?? "blue";
     const form = this.openEditor("일정 편집", `<label>일정 제목<input name="text" placeholder="일정 제목을 입력하세요" required></label>
       <label>날짜<input name="date" type="date" required></label>
       <div class="schedule-time"><label class="time-toggle">시간 지정<input name="hasTime" type="checkbox" role="switch"></label>
       <div class="time-fields"><label>시작 시간<input name="startTime" type="time" step="1"></label><label>종료 시간<input name="dueTime" type="time" step="1"></label></div></div>
       <label>메모<textarea name="description" placeholder="메모를 입력하세요"></textarea></label>
-      <div class="schedule-colors"><span>색상</span><div class="color-options">${colors.map(key => `<button type="button" data-color="${key}" aria-label="${colorsKo[key]}">${this.image("current-swatch-" + key)}</button>`).join("")}</div></div>`, async f => {
+      <div class="schedule-colors"><span>색상</span><div class="color-options">${colors.map(key => `<button type="button" data-color="${key}" aria-label="${colorsKo[key]}">${this.image("current-swatch-" + key)}</button>`).join("")}</div></div>`, async (f, asCopy) => {
       const data = new FormData(f);
       const hasTime = data.has("hasTime");
       const start = String(data.get("startTime") ?? "");
@@ -361,7 +396,7 @@ export class CalendarView {
         colorKey: color, hasTime, startTime: hasTime && start ? asSeconds(start) : null,
         dueTime: hasTime ? asSeconds(String(data.get("dueTime"))) : "23:59:00",
       };
-      return todo ? api.todos.update(todo.id, input) : api.todos.create(input);
+      return todo && !asCopy ? api.todos.update(todo.id, input, todo.version) : api.todos.create(input, requestId);
     });
     if (!form) return;
     const field = (name: string) => form.querySelector<HTMLInputElement>("[name=" + name + "]")!;
@@ -392,6 +427,7 @@ export class CalendarView {
   }
 
   private editSubtask(todo: CalendarTodoDto): void {
+    const requestId = crypto.randomUUID();
     const form = this.openEditor("세부 일정 추가", `<label>세부 일정 제목<input name="text" required></label>
       <label>마감 날짜<input name="dueDate" type="date" required></label><label>마감 시간<input name="dueTime" type="time" step="1" required></label>`, async f => {
       const data = new FormData(f);
@@ -400,7 +436,7 @@ export class CalendarView {
       if (dueDate > todo.date || (dueDate === todo.date && dueTime > todo.dueTime)) {
         return { ok: false, kind: "validation", message: "세부 일정의 마감은 상위 일정의 마감을 넘을 수 없습니다." };
       }
-      return api.todos.addSubtask(todo.id, { text: String(data.get("text")), dueDate, dueTime });
+      return api.todos.addSubtask(todo.id, { text: String(data.get("text")), dueDate, dueTime }, requestId);
     });
     if (!form) return;
     const date = form.querySelector<HTMLInputElement>("[name=dueDate]")!;

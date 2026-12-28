@@ -1,0 +1,66 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - sync-server
+    environment:
+      PLANNER_DOMAIN: ${PLANNER_DOMAIN:?Set PLANNER_DOMAIN}
+    ports:
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.93.2
+
+  sync-server:
+    build: ./SyncServer
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:5050
+      PLANNER_MODE: multi_user
+      PLANNER_DB_PROVIDER: postgres
+      PLANNER_PUBLIC_URL: https://${PLANNER_DOMAIN:?Set PLANNER_DOMAIN}
+      PLANNER_SERVER_PEPPER: ${PLANNER_SERVER_PEPPER:?Set PLANNER_SERVER_PEPPER}
+      PLANNER_SPACE_CREATE_MODE: ${PLANNER_SPACE_CREATE_MODE:-invite_only}
+      PLANNER_TRUSTED_PROXY: 172.30.93.2
+      DB_CONNECTION_STRING: ${DB_CONNECTION_STRING:?Set DB_CONNECTION_STRING}
+    networks:
+      - edge
+      - database
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: planner
+      POSTGRES_DB: planner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "planner", "-d", "planner"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - database
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.93.0/24
+  database:
+    internal: true

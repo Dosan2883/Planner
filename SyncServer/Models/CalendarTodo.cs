@@ -3,6 +3,10 @@ namespace Planner.SyncServer.Models;
 // 서버가 보관하는 큰 할 일과 그 아래 세부 일정 데이터입니다.
 public sealed class CalendarTodo
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid SpaceId { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTimeOffset? DeletedAt { get; set; }
     public Guid Id { get; set; }
     public DateOnly Date { get; set; }
     public string Text { get; set; } = string.Empty;

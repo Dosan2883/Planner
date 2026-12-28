@@ -1,0 +1,9 @@
+{
+    auto_https disable_redirects
+}
+
+{$PLANNER_DOMAIN} {
+    reverse_proxy sync-server:5050 {
+        health_uri /health
+    }
+}

@@ -1,22 +1,22 @@
-import type { ApiResult, CalendarTodoDto, DataKind, NoteDto, PlannerSettings, SaveSubtask, SaveTodo, SettingsPatch, SyncOutcome } from "./contracts";
+import type { ApiResult, CalendarTodoDto, DataKind, DeviceAction, DeviceActionValue, NoteDto, PlannerSettings, SaveSubtask, SaveTodo, SettingsPatch, SyncOutcome } from "./contracts";
 import type { Page } from "./page";
 
 export interface PlannerBridge {
   notes: {
     list(): Promise<ApiResult<NoteDto[]>>;
     create(text: string, requestId: string): Promise<ApiResult<NoteDto>>;
-    update(id: string, text: string): Promise<ApiResult<NoteDto>>;
-    remove(id: string): Promise<ApiResult<void>>;
+    update(id: string, text: string, version?: number): Promise<ApiResult<NoteDto>>;
+    remove(id: string, version?: number): Promise<ApiResult<void>>;
   };
   todos: {
     list(date?: string): Promise<ApiResult<CalendarTodoDto[]>>;
-    create(input: SaveTodo): Promise<ApiResult<CalendarTodoDto>>;
-    update(id: string, input: SaveTodo): Promise<ApiResult<CalendarTodoDto>>;
-    complete(id: string, completed: boolean): Promise<ApiResult<CalendarTodoDto>>;
-    remove(id: string): Promise<ApiResult<void>>;
-    addSubtask(id: string, input: SaveSubtask): Promise<ApiResult<CalendarTodoDto>>;
-    completeSubtask(id: string, subtaskId: string, completed: boolean): Promise<ApiResult<CalendarTodoDto>>;
-    removeSubtask(id: string, subtaskId: string): Promise<ApiResult<void>>;
+    create(input: SaveTodo, requestId?: string): Promise<ApiResult<CalendarTodoDto>>;
+    update(id: string, input: SaveTodo, version?: number): Promise<ApiResult<CalendarTodoDto>>;
+    complete(id: string, completed: boolean, version?: number): Promise<ApiResult<CalendarTodoDto>>;
+    remove(id: string, version?: number): Promise<ApiResult<void>>;
+    addSubtask(id: string, input: SaveSubtask, requestId?: string): Promise<ApiResult<CalendarTodoDto>>;
+    completeSubtask(id: string, subtaskId: string, completed: boolean, version?: number): Promise<ApiResult<CalendarTodoDto>>;
+    removeSubtask(id: string, subtaskId: string, version?: number): Promise<ApiResult<void>>;
   };
   settings: {
     get(): Promise<{ value: PlannerSettings; startupAvailable: boolean; version: string; warning?: string }>;
@@ -28,6 +28,10 @@ export interface PlannerBridge {
     run(): Promise<SyncOutcome>;
     onUpdate(listener: (result: SyncOutcome) => void): () => void;
     downloadServer(): Promise<ApiResult<boolean>>;
+  };
+  devices: {
+    run(action: DeviceAction): Promise<ApiResult<DeviceActionValue>>;
+    onChange(listener: (message?: string) => void): () => void;
   };
   onDataChange(listener: (kind: DataKind) => void): () => void;
   navigate(page: Page): void;

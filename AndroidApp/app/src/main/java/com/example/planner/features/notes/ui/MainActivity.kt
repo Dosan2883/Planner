@@ -28,6 +28,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.planner.core.auth.DeviceConnection
+import com.example.planner.features.pairing.PairingController
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.example.planner.R
 import com.example.planner.core.network.NetworkConfig
 import com.example.planner.core.settings.PlannerSettings
@@ -73,6 +76,10 @@ class MainActivity : AppCompatActivity() {
     private val calendarViewModel: CalendarTodosViewModel by viewModels()
 
     private var currentScreen: Screen = Screen.HOME
+    private lateinit var pairingController: PairingController
+    private var scheduleEditor: BottomSheetDialog? = null
+    private var displayGeneration = 0L
+    private var editingNoteVersion: Int? = null
     private var editingNoteId: String? = null
     private var editingDraftKey: String = UUID.randomUUID().toString()
     private var lastSavedNoteText: String = ""
@@ -82,7 +89,7 @@ class MainActivity : AppCompatActivity() {
 
     private val noteAdapter = NoteAdapter { note ->
         notesViewModel.selectNote(note.id)
-        openMemoEditor(note.id, note.text)
+        openMemoEditor(note.id, note.text, note.version)
     }
 
     private val calendarGridAdapter = CalendarGridAdapter { date ->
@@ -91,7 +98,7 @@ class MainActivity : AppCompatActivity() {
 
     private val ddayAdapter = DdayTodoAdapter(
         onSelect = { dday -> openScheduleEditor(dday.source) },
-        onToggle = { dday -> calendarViewModel.toggleTodo(dday.id, dday.isCompleted) }
+        onToggle = { dday -> calendarViewModel.toggleTodo(dday.id, dday.isCompleted, dday.source.version) }
     )
 
     private val calendarTodoAdapter = CalendarTodoAdapter { todo ->
@@ -102,6 +109,8 @@ class MainActivity : AppCompatActivity() {
         settingsStore = PlannerSettingsStore(this)
         settings = settingsStore.load()
         NetworkConfig.updateServerBaseUrl(settings.serverBaseUrl)
+        DeviceConnection.initialize(this, NetworkConfig.SERVER_BASE_URL)
+        settings = settings.copy(serverBaseUrl = NetworkConfig.SERVER_BASE_URL)
         settingsStore.applyTheme(settings)
 
         super.onCreate(savedInstanceState)
@@ -113,12 +122,16 @@ class MainActivity : AppCompatActivity() {
         setupHomeScreen()
         setupCalendarScreen()
         setupMemoScreens()
+        pairingController = PairingController(this, ::onServerConnected)
         setupSettingsScreen()
 
         calendarViewModel.setShowPastDday(settings.showPastDday)
         ddayAdapter.setShowMemo(settings.showDdayMemo)
 
-        if (savedInstanceState != null) {
+        val currentDeviceId = DeviceConnection.current()?.deviceId
+        if (savedInstanceState != null &&
+            savedInstanceState.getString(STATE_DEVICE_ID) == currentDeviceId &&
+            (!settings.serverBaseUrl.startsWith("https://") || currentDeviceId != null)) {
             val savedScreen = savedInstanceState.getString(STATE_SCREEN)
                 ?.let { runCatching { Screen.valueOf(it) }.getOrNull() }
                 ?: Screen.HOME
@@ -127,6 +140,7 @@ class MainActivity : AppCompatActivity() {
                 ?: SettingsTab.GENERAL
             settingsController.setTab(savedTab)
             editingNoteId = savedInstanceState.getString(STATE_EDITING_NOTE_ID)
+            editingNoteVersion = savedInstanceState.getInt(STATE_NOTE_VERSION).takeIf { it > 0 }
             editingDraftKey = savedInstanceState.getString(STATE_EDITING_DRAFT_KEY) ?: UUID.randomUUID().toString()
             lastSavedNoteText = savedInstanceState.getString(STATE_LAST_SAVED_NOTE_TEXT).orEmpty()
             showScreen(savedScreen)
@@ -140,8 +154,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         handleWidgetIntent(intent)
+        observeConnection()
         observeNotes()
         observeCalendar()
+        if (currentDeviceId == null && settings.serverBaseUrl.startsWith("https://")) clearMemoEditor()
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        val current = DeviceConnection.current()
+        if (settings.serverBaseUrl.startsWith("https://") &&
+            (current == null || current.deviceId != savedInstanceState.getString(STATE_DEVICE_ID))) {
+            clearMemoEditor()
+            if (currentScreen == Screen.MEMO_EDIT) showScreen(Screen.MEMO_LIST)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -171,6 +197,8 @@ class MainActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_SCREEN, currentScreen.name)
         outState.putString(STATE_SETTINGS_TAB, settingsController.getCurrentTab().name)
+        outState.putString(STATE_DEVICE_ID, DeviceConnection.current()?.deviceId)
+        outState.putInt(STATE_NOTE_VERSION, editingNoteVersion ?: 0)
         outState.putString(STATE_EDITING_NOTE_ID, editingNoteId)
         outState.putString(STATE_EDITING_DRAFT_KEY, editingDraftKey)
         outState.putString(STATE_LAST_SAVED_NOTE_TEXT, lastSavedNoteText)
@@ -263,7 +291,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openScheduleEditor(editingTodo: CalendarTodo?) {
-        ScheduleEditBottomSheet(
+        val requestId = UUID.randomUUID().toString()
+        val generation = DeviceConnection.generation
+        scheduleEditor = ScheduleEditBottomSheet(
             context = this,
             initialDate = calendarViewModel.state.value.selectedDate,
             editingTodo = editingTodo,
@@ -278,7 +308,30 @@ class MainActivity : AppCompatActivity() {
                     startTimeText = startTime,
                     endTimeText = endTime,
                     onSaved = onSaved,
-                    onError = onError
+                    onError = onError,
+                    version = editingTodo?.version,
+                    requestId = requestId,
+                    onConflict = {
+                        if (generation == DeviceConnection.generation && editingTodo != null) {
+                            AlertDialog.Builder(this).setTitle("일정이 변경되었습니다")
+                                .setMessage("서버 최신본을 열거나 내 초안을 새 일정으로 저장하세요.")
+                                .setNeutralButton("계속 편집", null)
+                                .setNegativeButton("서버 최신본") { _, _ ->
+                                    calendarViewModel.refresh { ok ->
+                                        if (ok && generation == DeviceConnection.generation) {
+                                            scheduleEditor?.dismiss()
+                                            openScheduleEditor(calendarViewModel.state.value.allTodos.find { it.id == id })
+                                        }
+                                    }
+                                }
+                                .setPositiveButton("새 일정으로 저장") { _, _ ->
+                                    if (generation == DeviceConnection.generation) calendarViewModel.saveSchedule(
+                                        null, date, title, description, colorKey, hasTime, startTime, endTime,
+                                        onSaved, onError, requestId = requestId
+                                    )
+                                }.show()
+                        }
+                    }
                 )
             },
             onDelete = { todo, onDone, onError ->
@@ -350,9 +403,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openMemoEditor(noteId: String?, initialText: String) {
+    private fun openMemoEditor(noteId: String?, initialText: String, version: Int? = null) {
         autoSaveJob?.cancel()
         editingNoteId = noteId
+        editingNoteVersion = version
         editingDraftKey = noteId ?: UUID.randomUUID().toString()
         lastSavedNoteText = initialText
 
@@ -397,13 +451,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
         isMemoSaving = true
+        val generation = DeviceConnection.generation
         notesViewModel.saveNote(
             id = editingNoteId,
             text = composed,
             idempotencyKey = editingDraftKey,
+            version = editingNoteVersion,
             onSaved = { saved ->
                 isMemoSaving = false
                 editingNoteId = saved.id
+                editingNoteVersion = saved.version
                 lastSavedNoteText = saved.text
                 val latest = composeMemoText()
                 if (latest != saved.text && settings.memoAutoSave && latest.isNotBlank()) {
@@ -414,6 +471,23 @@ class MainActivity : AppCompatActivity() {
             onError = {
                 isMemoSaving = false
                 onFinished?.invoke(false)
+            },
+            onConflict = { latest ->
+                if (generation == DeviceConnection.generation) {
+                    AlertDialog.Builder(this).setTitle("메모가 변경되었습니다")
+                        .setMessage("서버 최신본을 열거나 내 초안을 새 메모로 저장하세요.")
+                        .setNeutralButton("계속 편집", null)
+                        .setNegativeButton("서버 최신본") { _, _ ->
+                            if (generation == DeviceConnection.generation) openMemoEditor(latest.id, latest.text, latest.version)
+                        }
+                        .setPositiveButton("새 메모로 저장") { _, _ ->
+                            if (generation == DeviceConnection.generation) {
+                                openMemoEditor(null, composed)
+                                lastSavedNoteText = ""
+                                triggerMemoSaveNow()
+                            }
+                        }.show()
+                }
             }
         )
     }
@@ -446,6 +520,7 @@ class MainActivity : AppCompatActivity() {
         autoSaveJob?.cancel()
         notesViewModel.deleteById(
             id = id,
+            version = editingNoteVersion,
             onDeleted = { showScreen(Screen.MEMO_LIST) },
             onError = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
         )
@@ -484,6 +559,8 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onSyncNow = { syncAllNow(manual = true) },
+            onManageDevices = pairingController::show,
+            onGeneratePairing = pairingController::showPairingOptions,
             onBackup = { exportBackupToClipboard() },
             onResetAll = { resetAllData() }
         )
@@ -491,20 +568,70 @@ class MainActivity : AppCompatActivity() {
         settingsController.bind(settings)
     }
 
+    private fun onServerConnected(origin: String) {
+        settings = settings.copy(serverBaseUrl = origin, lastSyncedAt = null)
+        settingsStore.save(settings)
+        settingsController.bind(settings)
+    }
+
+    private fun clearMemoEditor() {
+        autoSaveJob?.cancel()
+        isMemoSaving = false
+        editingNoteId = null
+        editingNoteVersion = null
+        editingDraftKey = UUID.randomUUID().toString()
+        lastSavedNoteText = ""
+        isSettingEditorText = true
+        binding.memoEditInclude.memoEditTitleInput.setText("")
+        binding.memoEditInclude.memoEditBodyInput.setText("")
+        isSettingEditorText = false
+    }
+
+    private fun observeConnection() {
+        displayGeneration = DeviceConnection.generation
+        lifecycleScope.launch {
+            DeviceConnection.changes.collect { change ->
+                if (change.generation == displayGeneration) return@collect
+                displayGeneration = change.generation
+                clearMemoEditor()
+                scheduleEditor?.dismiss()
+                scheduleEditor = null
+                notesViewModel.clearConnection(change.message)
+                calendarViewModel.clearConnection(change.message)
+                calendarViewModel.setShowPastDday(settings.showPastDday)
+                settings = settings.copy(lastSyncedAt = null)
+                settingsStore.save(settings)
+                settingsController.bind(settings)
+                if (currentScreen == Screen.MEMO_EDIT) showScreen(Screen.MEMO_LIST)
+                if (change.message != null) {
+                    settingsController.showSyncStatus(change.message)
+                    Toast.makeText(this@MainActivity, change.message, Toast.LENGTH_LONG).show()
+                } else if (!settings.serverBaseUrl.startsWith("https://") || DeviceConnection.current() != null) {
+                    syncAllNow(manual = false)
+                }
+            }
+        }
+    }
+
     private fun syncAllNow(manual: Boolean) {
+        if (settings.serverBaseUrl.startsWith("https://") && DeviceConnection.current() == null) {
+            if (manual) settingsController.showSyncStatus("동기화 공간에 먼저 연결해 주세요.")
+            return
+        }
         if (!manual && settings.syncWifiOnly && !isOnWifi()) {
             return
         }
         if (manual) {
             settingsController.showSyncStatus("동기화 중...")
         }
+        val generation = DeviceConnection.generation
         var notesDone = false
         var calendarDone = false
         var notesOk = false
         var calendarOk = false
 
         fun finishIfReady() {
-            if (!notesDone || !calendarDone) return
+            if (!notesDone || !calendarDone || generation != DeviceConnection.generation) return
             if (notesOk && calendarOk) {
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))
                 settings = settings.copy(lastSyncedAt = stamp)
@@ -609,7 +736,9 @@ class MainActivity : AppCompatActivity() {
                             !state.status.contains("오류") &&
                             !state.status.contains("못했습니다")
                         )
-                    if (notesReady && PlannerWidgetCache.saveNotes(this@MainActivity, state.notes)) {
+                    if (notesReady && notesViewModel.state.value === state && DeviceConnection.ifCurrent(displayGeneration) {
+                        PlannerWidgetCache.saveNotes(this@MainActivity, state.notes)
+                    }) {
                         PlannerWidgetUpdater.refreshAllAsync(this@MainActivity)
                     }
                 }
@@ -658,7 +787,9 @@ class MainActivity : AppCompatActivity() {
                     renderHomeDday(state)
                     renderCalendarState(state)
                     if ((state.allTodos.isNotEmpty() || state.lastSyncedAt != null) &&
-                        PlannerWidgetCache.saveTodos(this@MainActivity, state.allTodos)
+                        calendarViewModel.state.value === state && DeviceConnection.ifCurrent(displayGeneration) {
+                            PlannerWidgetCache.saveTodos(this@MainActivity, state.allTodos)
+                        }
                     ) {
                         PlannerWidgetUpdater.refreshAllAsync(this@MainActivity)
                     }
@@ -717,6 +848,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val STATE_SCREEN = "state_screen"
         private const val STATE_SETTINGS_TAB = "state_settings_tab"
+        private const val STATE_DEVICE_ID = "state_device_id"
+        private const val STATE_NOTE_VERSION = "state_note_version"
         private const val STATE_EDITING_NOTE_ID = "state_editing_note_id"
         private const val STATE_EDITING_DRAFT_KEY = "state_editing_draft_key"
         private const val STATE_LAST_SAVED_NOTE_TEXT = "state_last_saved_note_text"

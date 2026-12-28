@@ -14,3 +14,8 @@ DesktopElectron/dist-electron/
 DesktopElectron/release/
 SyncServer/data/*.json
 IMPLEMENTATION_PLAN*.md
+
+.env
+.env.*
+!.env.example
+SyncServer/*.db*

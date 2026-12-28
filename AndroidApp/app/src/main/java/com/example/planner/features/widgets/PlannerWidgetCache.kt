@@ -3,6 +3,7 @@ package com.example.planner.features.widgets
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.example.planner.core.auth.DeviceConnection
 import com.example.planner.core.network.NetworkConfig
 import com.example.planner.core.settings.PlannerSettingsStore
 import com.example.planner.features.calendarTodos.data.CalendarTodoApiClient
@@ -19,6 +20,10 @@ object PlannerWidgetCache {
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun clear(context: Context) {
+        prefs(context).edit().clear().commit()
+    }
 
     fun saveTodos(context: Context, todos: List<CalendarTodo>): Boolean {
         val array = JSONArray()
@@ -113,13 +118,15 @@ object PlannerWidgetCache {
         if (settings.syncWifiOnly && !isOnWifi(context)) {
             return false
         }
-        NetworkConfig.updateServerBaseUrl(settings.serverBaseUrl)
+        val address = NetworkConfig.normalize(settings.serverBaseUrl) ?: return false
+        DeviceConnection.initialize(context, address)
+        val generation = DeviceConnection.generation
         var changed = false
-        runCatching { CalendarTodoApiClient().getAll() }.onSuccess { todos ->
-            if (saveTodos(context, todos)) changed = true
+        runCatching { CalendarTodoApiClient { "$address/api/calendar-todos" }.getAll() }.onSuccess { todos ->
+            if (DeviceConnection.ifCurrent(generation) { saveTodos(context, todos) }) changed = true
         }
-        runCatching { NoteApiClient().getAll() }.onSuccess { notes ->
-            if (saveNotes(context, notes)) changed = true
+        runCatching { NoteApiClient { "$address/api/notes" }.getAll() }.onSuccess { notes ->
+            if (DeviceConnection.ifCurrent(generation) { saveNotes(context, notes) }) changed = true
         }
         return changed
     }

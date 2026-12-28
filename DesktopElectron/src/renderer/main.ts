@@ -255,6 +255,23 @@ window.addEventListener("beforeunload", event => {
 });
 systemTheme.addEventListener("change", () => { if (theme.systemTheme) applyTheme(); });
 api.settings.onChange(applySettings);
+api.devices.onChange(message => {
+  settingsView.connectionChanged(message);
+  const error = message ? { ok: false as const, kind: "unauthorized" as const, message } : undefined;
+  notesView.resetConnection(error);
+  if (kind === "calendar") calendarView.resetConnection(error);
+  previewTodoRequest++;
+  previewNoteRequest++;
+  previewTodos = previewNotes = error;
+  renderPreviewTodos();
+  renderPreviewNotes();
+  if (!error) {
+    void notesView.refresh();
+    if (kind === "calendar") calendarView.refresh();
+    void refreshPreviewTodos();
+    void refreshPreviewNotes();
+  }
+});
 api.onDataChange(change => {
   if (change === "notes") {
     void notesView.refresh();

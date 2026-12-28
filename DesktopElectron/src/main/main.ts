@@ -1,12 +1,17 @@
 import { app, BrowserWindow, dialog, ipcMain, screen, type IpcMainInvokeEvent } from "electron";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { ApiResult, DataKind, SyncOutcome } from "../shared/contracts";
+import type { ApiResult, CalendarTodoDto, DataKind, NoteDto, SyncOutcome } from "../shared/contracts";
 import { ApiClient, failure, hasText, isDate, isHealth, isId, isNote, isNotes, isSaveSubtask, isSaveTodo, isTodo, isTodos, noContent, normalizeBaseUrl, success } from "./api";
+import { DeviceTokenStore } from "./auth";
+import { DeviceManager } from "./devices";
 import { SettingsStore, applySettingsPatch } from "./settings";
 import { WindowManager } from "./windows";
 
 let settings: SettingsStore;
+let auth: DeviceTokenStore;
+let devices: DeviceManager;
 const windows = new WindowManager(
   () => { saveWidget(false); },
   position => {
@@ -40,17 +45,59 @@ function saveWidget(visible: boolean): void {
   if (saveInternal({ ...value, widget: { visible, position } })) pendingWidgetPosition = undefined;
 }
 
-function client(): ApiClient { return new ApiClient(settings.value.sync.baseUrl); }
+function client(): ApiClient {
+  const origin = settings.value.sync.baseUrl;
+  const token = auth.forOrigin(origin)?.deviceToken;
+  const version = addressVersion;
+  return new ApiClient(origin, token, token ? () => {
+    if (version !== addressVersion) return;
+    try { auth.clear(); } finally { resetConnection("기기 연결이 해제되었습니다. 설정에서 다시 연결해 주세요."); }
+  } : undefined, () => version === addressVersion);
+}
+
+function resetConnection(message?: string): void {
+  addressVersion++;
+  activeSync = undefined;
+  notesSnapshot = undefined;
+  todosSnapshot = undefined;
+  const value = settings.value;
+  if (value.sync.lastSuccessfulSyncAt) saveInternal({ ...value, sync: { ...value.sync, lastSuccessfulSyncAt: null } });
+  setSyncTimer();
+  windows.broadcast("planner:devices:change", message);
+}
 const invalid = () => failure("validation", "입력값을 확인해 주세요.");
 const addressChanged = () => failure("network", "서버 주소가 변경되었습니다. 다시 시도해 주세요.");
 const notesPath = "/api/notes";
 const todosPath = "/api/calendar-todos";
+type Snapshot<T> = { cursor: string; items: T[] };
+let notesSnapshot: Snapshot<NoteDto> | undefined;
+let todosSnapshot: Snapshot<CalendarTodoDto> | undefined;
+
+async function readChanges<T extends NoteDto>(api: ApiClient, path: string,
+  validate: (value: unknown) => value is T[], snapshot: Snapshot<T> | undefined,
+  store: (value: Snapshot<T> | undefined) => void,
+  order: (a: T, b: T) => number): Promise<ApiResult<T[]>> {
+  const version = addressVersion;
+  // The server retains tombstones for 30 days. Refresh the full snapshot before that window lapses.
+  const prior = snapshot && Date.now() - Date.parse(snapshot.cursor) < 29 * 86_400_000 ? snapshot : undefined;
+  let cursor: string | undefined;
+  const result = await api.request("GET", path + (prior ? "?updatedAfter=" + encodeURIComponent(prior.cursor) : ""),
+    validate, undefined, undefined, undefined, next => { cursor = next; });
+  if (version !== addressVersion || !result.ok) return result;
+  const merged = new Map(prior?.items.map(item => [item.id, item]));
+  for (const item of result.value) {
+    if (item.deletedAt) merged.delete(item.id);
+    else merged.set(item.id, item);
+  }
+  const items = [...merged.values()].sort(order);
+  store(cursor ? { cursor, items } : undefined);
+  return success(items);
+}
 
 async function mutate<T>(kind: DataKind, run: (api: ApiClient) => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
-  const address = settings.value.sync.baseUrl;
   const version = addressVersion;
-  const result = await run(new ApiClient(address));
-  if (version !== addressVersion) return addressChanged();
+  const result = await run(client());
+  if (version !== addressVersion) return result.ok ? addressChanged() : result;
   if (result.ok) {
     dataRevision[kind]++;
     windows.broadcast("planner:data:change", kind);
@@ -58,15 +105,19 @@ async function mutate<T>(kind: DataKind, run: (api: ApiClient) => Promise<ApiRes
   return result;
 }
 
+const newestFirst = (a: NoteDto, b: NoteDto) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+
 function runSync(): Promise<SyncOutcome> {
   const address = settings.value.sync.baseUrl;
   if (activeSync?.address === address) return activeSync.promise;
-  const api = new ApiClient(address);
+  const api = client();
   const version = addressVersion;
   const revisions = { ...dataRevision };
   const promise = (async () => {
     const [notes, todos] = await Promise.all([
-      api.request("GET", notesPath, isNotes), api.request("GET", todosPath, isTodos),
+      readChanges(api, notesPath, isNotes, notesSnapshot, snapshot => { notesSnapshot = snapshot; }, newestFirst),
+      readChanges(api, todosPath, isTodos, todosSnapshot, snapshot => { todosSnapshot = snapshot; },
+        (a, b) => a.date.localeCompare(b.date) || newestFirst(a, b)),
     ]);
     if (version !== addressVersion) {
       return { notes: addressChanged(), todos: addressChanged(), lastSuccessfulSyncAt: settings.value.sync.lastSuccessfulSyncAt };
@@ -88,7 +139,8 @@ function runSync(): Promise<SyncOutcome> {
 
 function setSyncTimer(): void {
   clearInterval(syncTimer);
-  if (settings.value.sync.automatic) syncTimer = setInterval(() => { void runSync(); }, 15_000);
+  if (settings.value.sync.automatic && (!settings.value.sync.baseUrl.startsWith("https://")
+      || auth.forOrigin(settings.value.sync.baseUrl))) syncTimer = setInterval(() => { void runSync(); }, 15_000);
 }
 
 type IpcHandler = (window: BrowserWindow, ...args: unknown[]) => unknown;
@@ -128,10 +180,7 @@ handle("settings:update", (_window, patch) => {
     return failure("storage", "설정을 저장하지 못했습니다.");
   }
   if (next.sync.automatic !== previous.sync.automatic) setSyncTimer();
-  if (next.sync.baseUrl !== previous.sync.baseUrl) {
-    addressVersion++;
-    activeSync = undefined;
-  }
+  if (next.sync.baseUrl !== previous.sync.baseUrl) resetConnection();
   if (next.widget.visible !== previous.widget.visible) {
     if (!next.widget.visible) {
       clearTimeout(positionTimer);
@@ -147,6 +196,7 @@ handle("sync:test", (_window, address) => {
   return origin ? new ApiClient(origin).request("GET", "/health", isHealth) : invalid();
 });
 handle("sync:run", () => runSync());
+handle("devices:run", (_window, input) => devices.run(input));
 handle("sync:download", async window => {
   const file = "Planner.SyncServer.exe";
   const source = app.isPackaged
@@ -165,27 +215,27 @@ handle("sync:download", async window => {
 handle("notes:list", () => client().request("GET", notesPath, isNotes));
 handle("notes:create", (_window, text, requestId) => hasText(text) && isId(requestId)
   ? mutate("notes", api => api.request("POST", notesPath, isNote, { text }, requestId)) : invalid());
-handle("notes:update", (_window, id, text) => isId(id) && hasText(text)
-  ? mutate("notes", api => api.request("PUT", notesPath + "/" + id, isNote, { text })) : invalid());
-handle("notes:remove", (_window, id) => isId(id)
-  ? mutate("notes", api => api.request("DELETE", notesPath + "/" + id, noContent)) : invalid());
+handle("notes:update", (_window, id, text, version) => isId(id) && hasText(text)
+  ? mutate("notes", api => api.request("PUT", notesPath + "/" + id, isNote, { text }, undefined, version)) : invalid());
+handle("notes:remove", (_window, id, version) => isId(id)
+  ? mutate("notes", api => api.request("DELETE", notesPath + "/" + id, noContent, undefined, undefined, version)) : invalid());
 
 handle("todos:list", (_window, date) => date === undefined || isDate(date)
   ? client().request("GET", todosPath + (date ? "?date=" + date : ""), isTodos) : invalid());
-handle("todos:create", (_window, input) => isSaveTodo(input)
-  ? mutate("todos", api => api.request("POST", todosPath, isTodo, input)) : invalid());
-handle("todos:update", (_window, id, input) => isId(id) && isSaveTodo(input)
-  ? mutate("todos", api => api.request("PUT", todosPath + "/" + id, isTodo, input)) : invalid());
-handle("todos:complete", (_window, id, isCompleted) => isId(id) && typeof isCompleted === "boolean"
-  ? mutate("todos", api => api.request("PUT", todosPath + "/" + id + "/completion", isTodo, { isCompleted })) : invalid());
-handle("todos:remove", (_window, id) => isId(id)
-  ? mutate("todos", api => api.request("DELETE", todosPath + "/" + id, noContent)) : invalid());
-handle("todos:add-subtask", (_window, id, input) => isId(id) && isSaveSubtask(input)
-  ? mutate("todos", api => api.request("POST", todosPath + "/" + id + "/subtasks", isTodo, input)) : invalid());
-handle("todos:complete-subtask", (_window, id, subtaskId, isCompleted) => isId(id) && isId(subtaskId) && typeof isCompleted === "boolean"
-  ? mutate("todos", api => api.request("PUT", todosPath + "/" + id + "/subtasks/" + subtaskId + "/completion", isTodo, { isCompleted })) : invalid());
-handle("todos:remove-subtask", (_window, id, subtaskId) => isId(id) && isId(subtaskId)
-  ? mutate("todos", api => api.request("DELETE", todosPath + "/" + id + "/subtasks/" + subtaskId, noContent)) : invalid());
+handle("todos:create", (_window, input, requestId) => isSaveTodo(input)
+  ? mutate("todos", api => api.request("POST", todosPath, isTodo, input, isId(requestId) ? requestId : randomUUID())) : invalid());
+handle("todos:update", (_window, id, input, version) => isId(id) && isSaveTodo(input)
+  ? mutate("todos", api => api.request("PUT", todosPath + "/" + id, isTodo, input, undefined, version)) : invalid());
+handle("todos:complete", (_window, id, isCompleted, version) => isId(id) && typeof isCompleted === "boolean"
+  ? mutate("todos", api => api.request("PUT", todosPath + "/" + id + "/completion", isTodo, { isCompleted }, undefined, version)) : invalid());
+handle("todos:remove", (_window, id, version) => isId(id)
+  ? mutate("todos", api => api.request("DELETE", todosPath + "/" + id, noContent, undefined, undefined, version)) : invalid());
+handle("todos:add-subtask", (_window, id, input, requestId) => isId(id) && isSaveSubtask(input)
+  ? mutate("todos", api => api.request("POST", todosPath + "/" + id + "/subtasks", isTodo, input, isId(requestId) ? requestId : randomUUID())) : invalid());
+handle("todos:complete-subtask", (_window, id, subtaskId, isCompleted, version) => isId(id) && isId(subtaskId) && typeof isCompleted === "boolean"
+  ? mutate("todos", api => api.request("PUT", todosPath + "/" + id + "/subtasks/" + subtaskId + "/completion", isTodo, { isCompleted }, undefined, version)) : invalid());
+handle("todos:remove-subtask", (_window, id, subtaskId, version) => isId(id) && isId(subtaskId)
+  ? mutate("todos", api => api.request("DELETE", todosPath + "/" + id + "/subtasks/" + subtaskId, noContent, undefined, undefined, version)) : invalid());
 
 listen("navigate", (window, page) => {
   if (page === "home" && window.webContents.getURL().endsWith("?window=dday")) windows.showApp();
@@ -207,6 +257,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.whenReady().then(() => {
     settings = new SettingsStore(app.getPath("userData"));
+    auth = new DeviceTokenStore(app.getPath("userData"));
+    devices = new DeviceManager(auth, () => settings.value.sync.baseUrl, client, resetConnection);
     windows.createMain();
     windows.setWidget(settings.value.widget);
     setSyncTimer();

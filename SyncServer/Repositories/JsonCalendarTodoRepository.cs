@@ -14,7 +14,10 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         _store = new JsonListStore<CalendarTodo>(objectStore, "calendar-todos.json");
 
     // 날짜 순, 같은 날짜에서는 최근 수정 순으로 반환합니다.
-    public async Task<IReadOnlyList<CalendarTodo>> GetAllAsync() =>
+    public async Task<CalendarTodo?> GetAsync(Guid spaceId, Guid id) =>
+        (await GetAllAsync(spaceId)).FirstOrDefault(item => item.Id == id);
+
+    public async Task<IReadOnlyList<CalendarTodo>> GetAllAsync(Guid spaceId, DateTimeOffset? updatedAfter = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -25,7 +28,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 지정한 날짜의 일정을 최근 수정 순으로 반환합니다.
-    public async Task<IReadOnlyList<CalendarTodo>> GetByDateAsync(DateOnly date) =>
+    public async Task<IReadOnlyList<CalendarTodo>> GetByDateAsync(Guid spaceId, DateOnly date, DateTimeOffset? updatedAfter = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -36,7 +39,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 새 ID와 수정 시각을 부여한 큰 할 일을 저장합니다.
-    public async Task<CalendarTodo> AddAsync(SaveCalendarTodoRequest request) =>
+    public async Task<CalendarTodo> AddAsync(Guid spaceId, SaveCalendarTodoRequest request, Guid? requestId = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -48,7 +51,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 기존 큰 할 일의 날짜·내용·마감 정보를 바꾸고 수정 시각을 갱신합니다.
-    public async Task<CalendarTodo?> UpdateAsync(Guid id, SaveCalendarTodoRequest request) =>
+    public async Task<CalendarTodo?> UpdateAsync(Guid spaceId, Guid id, SaveCalendarTodoRequest request, int? expectedVersion = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -61,7 +64,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 큰 할 일의 완료 상태와 수정 시각을 저장합니다.
-    public async Task<CalendarTodo?> SetCompletionAsync(Guid id, bool isCompleted) =>
+    public async Task<CalendarTodo?> SetCompletionAsync(Guid spaceId, Guid id, bool isCompleted, int? expectedVersion = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -75,7 +78,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 부모 할 일에 세부 일정을 추가하고 수정 시각을 갱신합니다.
-    public async Task<CalendarTodo?> AddSubtaskAsync(Guid todoId, SaveCalendarSubtaskRequest request) =>
+    public async Task<CalendarTodo?> AddSubtaskAsync(Guid spaceId, Guid todoId, SaveCalendarSubtaskRequest request, Guid? requestId = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -99,10 +102,9 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 부모 ID와 자식 ID가 일치하는 세부 일정의 완료 상태를 바꿉니다.
-    public async Task<CalendarTodo?> SetSubtaskCompletionAsync(
-        Guid todoId,
+    public async Task<CalendarTodo?> SetSubtaskCompletionAsync(Guid spaceId, Guid todoId,
         Guid subtaskId,
-        bool isCompleted) =>
+        bool isCompleted, int? expectedVersion = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -118,7 +120,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 세부 일정이 실제로 삭제된 경우에만 변경 내용을 기록합니다.
-    public async Task<bool> DeleteSubtaskAsync(Guid todoId, Guid subtaskId) =>
+    public async Task<bool> DeleteSubtaskAsync(Guid spaceId, Guid todoId, Guid subtaskId, int? expectedVersion = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -135,7 +137,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         });
 
     // 큰 할 일을 제거하고 실제 변경이 있을 때만 저장합니다.
-    public async Task<bool> DeleteAsync(Guid id) =>
+    public async Task<bool> DeleteAsync(Guid spaceId, Guid id, int? expectedVersion = null) =>
         await _store.ExecuteAsync(async () =>
         {
             var todos = await ReadAsync();
@@ -144,7 +146,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
             return removed;
         });
 
-    private static void ApplySchedule(CalendarTodo todo, SaveCalendarTodoRequest request)
+    internal static void ApplySchedule(CalendarTodo todo, SaveCalendarTodoRequest request)
     {
         if (request.Date == default || string.IsNullOrWhiteSpace(request.Text))
             throw new CalendarValidationException("일정 날짜와 제목을 입력해 주세요.");
@@ -169,7 +171,7 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
         todo.UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    private static bool IsAfterParent(DateOnly childDate, TimeOnly childTime, DateOnly date, TimeOnly time) =>
+    internal static bool IsAfterParent(DateOnly childDate, TimeOnly childTime, DateOnly date, TimeOnly time) =>
         childDate > date || (childDate == date && childTime > time);
 
     // 구버전 JSON에서 누락된 세부 일정 필드를 기본값으로 보정합니다.
