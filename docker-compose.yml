@@ -60,8 +60,9 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - edge
-      - database
+      edge:
+        ipv4_address: 172.30.93.10
+      database:
 
   postgres:
     image: postgres:16-alpine

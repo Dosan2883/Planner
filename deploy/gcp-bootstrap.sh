@@ -26,7 +26,9 @@ echo "[1/5] OS 패키지 업데이트 및 자동 보안 업데이트(unattended-
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get upgrade -y
-apt-get install -y ca-certificates curl gnupg age awscli unattended-upgrades
+apt-get install -y ca-certificates curl gnupg unattended-upgrades
+apt-get install -y age || echo "참고: age 패키지 설치를 건너뛰었습니다 (백업 설정 시 별도 설치 가능)."
+apt-get install -y awscli 2>/dev/null || echo "참고: Ubuntu 24.04에서는 R2 백업 설정 시 AWS CLI v2를 별도 설치하세요."
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo "[2/5] e2-micro (1GB RAM) 등 저메모리 VM용 2GB 스왑 확인"
