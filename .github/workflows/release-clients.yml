@@ -33,7 +33,9 @@ jobs:
 
       - name: Install DesktopElectron dependencies
         working-directory: DesktopElectron
-        run: npm ci
+        run: |
+          npm ci
+          node node_modules/electron/install.js
 
       - name: Package Windows x64 zip
         working-directory: DesktopElectron
@@ -89,7 +91,7 @@ jobs:
             gradle_args+=("-PplannerServerUrl=$server_url")
           fi
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
             export PLANNER_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           fi
           ./gradlew assembleRelease "${gradle_args[@]}"

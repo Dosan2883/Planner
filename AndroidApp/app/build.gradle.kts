@@ -9,14 +9,14 @@ val configuredServerUrl = (
         ?: "http://10.0.2.2:5050"
     ).trim().trimEnd('/')
 
-val releaseKeystorePath = providers.gradleProperty("plannerKeystorePath").orNull
-    ?: System.getenv("PLANNER_KEYSTORE_PATH")
-val releaseKeystorePassword = providers.gradleProperty("plannerKeystorePassword").orNull
-    ?: System.getenv("PLANNER_KEYSTORE_PASSWORD")
-val releaseKeyAlias = providers.gradleProperty("plannerKeyAlias").orNull
-    ?: System.getenv("PLANNER_KEY_ALIAS")
-val releaseKeyPassword = providers.gradleProperty("plannerKeyPassword").orNull
-    ?: System.getenv("PLANNER_KEY_PASSWORD")
+val releaseKeystorePath = (providers.gradleProperty("plannerKeystorePath").orNull
+    ?: System.getenv("PLANNER_KEYSTORE_PATH"))?.trim()
+val releaseKeystorePassword = (providers.gradleProperty("plannerKeystorePassword").orNull
+    ?: System.getenv("PLANNER_KEYSTORE_PASSWORD"))?.trimEnd('\r', '\n')
+val releaseKeyAlias = (providers.gradleProperty("plannerKeyAlias").orNull
+    ?: System.getenv("PLANNER_KEY_ALIAS"))?.trim()
+val releaseKeyPassword = (providers.gradleProperty("plannerKeyPassword").orNull
+    ?: System.getenv("PLANNER_KEY_PASSWORD"))?.trimEnd('\r', '\n')
 
 android {
     namespace = "com.example.planner"
