@@ -35,7 +35,7 @@ public static class PublicServer
                     options.UseSqlite(connection ?? "Data Source=planner.db;Foreign Keys=True");
                     break;
                 case "postgres":
-                    options.UseNpgsql(connection ?? throw new InvalidOperationException("DB_CONNECTION_STRING is required."));
+                    options.UseNpgsql(ResolvePostgresConnection(config));
                     break;
                 default:
                     throw new InvalidOperationException("Invalid PLANNER_DB_PROVIDER.");
@@ -57,8 +57,25 @@ public static class PublicServer
         {
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.ForwardLimit = 1;
-            if (config["PLANNER_TRUSTED_PROXY"] is { Length: > 0 } proxy)
-                options.KnownProxies.Add(IPAddress.Parse(proxy));
+            if (config["PLANNER_TRUSTED_PROXY"] is { Length: > 0 } proxies)
+            {
+                foreach (var entry in proxies.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var slash = entry.IndexOf('/');
+                    if (slash >= 0)
+                    {
+                        var prefix = IPAddress.Parse(entry[..slash]);
+                        var maxBits = prefix.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+                        if (!int.TryParse(entry[(slash + 1)..], out var prefixLength) || prefixLength < 0 || prefixLength > maxBits)
+                            throw new InvalidOperationException($"Invalid PLANNER_TRUSTED_PROXY CIDR: {entry}");
+                        options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLength));
+                    }
+                    else
+                    {
+                        options.KnownProxies.Add(IPAddress.Parse(entry));
+                    }
+                }
+            }
         });
         builder.Services.AddRateLimiter(options =>
         {
@@ -141,6 +158,24 @@ public static class PublicServer
         app.Use(DeviceIdentity.AuthenticateAsync);
         app.UseRateLimiter();
         app.MapDeviceEndpoints();
+    }
+
+    private static string ResolvePostgresConnection(IConfiguration config)
+    {
+        if (config["DB_CONNECTION_STRING"] is { Length: > 0 } explicitConnection)
+            return explicitConnection;
+        if (config["POSTGRES_PASSWORD"] is not { Length: > 0 } password)
+            throw new InvalidOperationException("DB_CONNECTION_STRING or POSTGRES_PASSWORD is required.");
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder
+        {
+            Host = string.IsNullOrWhiteSpace(config["POSTGRES_HOST"]) ? "postgres" : config["POSTGRES_HOST"],
+            Database = string.IsNullOrWhiteSpace(config["POSTGRES_DB"]) ? "planner" : config["POSTGRES_DB"],
+            Username = string.IsNullOrWhiteSpace(config["POSTGRES_USER"]) ? "planner" : config["POSTGRES_USER"],
+            Password = password
+        };
+        if (int.TryParse(config["POSTGRES_PORT"], out var port) && port is > 0 and <= 65535)
+            builder.Port = port;
+        return builder.ConnectionString;
     }
 
     private static string Ip(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";

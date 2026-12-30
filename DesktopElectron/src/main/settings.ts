@@ -10,18 +10,18 @@ const position = (value: unknown): PlannerSettings["widget"]["position"] =>
   record(value) && typeof value.x === "number" && typeof value.y === "number" &&
   Number.isSafeInteger(value.x) && Number.isSafeInteger(value.y) ? { x: value.x, y: value.y } : null;
 
-function defaults(): PlannerSettings {
+function defaults(baseUrl: string = defaultBaseUrl): PlannerSettings {
   return {
     theme: { ...defaultThemeSettings },
     calendar: { weekStartsOn: 0, showPast: true },
     memo: { autoSave: true, confirmDelete: true },
-    sync: { baseUrl: defaultBaseUrl, automatic: true, lastSuccessfulSyncAt: null },
+    sync: { baseUrl, automatic: true, lastSuccessfulSyncAt: null },
     widget: { visible: false, position: null },
     startup: { enabled: false },
   };
 }
 
-function parse(value: Record<string, unknown>): PlannerSettings {
+function parse(value: Record<string, unknown>, fallbackBaseUrl: string = defaultBaseUrl): PlannerSettings {
   const theme = object(value.theme), calendar = object(value.calendar), memo = object(value.memo);
   const sync = object(value.sync), widget = object(value.widget), startup = object(value.startup);
   const baseUrl = normalizeBaseUrl(sync.baseUrl);
@@ -29,25 +29,38 @@ function parse(value: Record<string, unknown>): PlannerSettings {
     theme: { darkMode: bool(theme.darkMode, false), systemTheme: bool(theme.systemTheme, false) },
     calendar: { weekStartsOn: calendar.weekStartsOn === 1 ? 1 : 0, showPast: bool(calendar.showPast, true) },
     memo: { autoSave: bool(memo.autoSave, true), confirmDelete: bool(memo.confirmDelete, true) },
-    sync: { baseUrl: baseUrl ?? defaultBaseUrl, automatic: bool(sync.automatic, true),
+    sync: { baseUrl: baseUrl ?? fallbackBaseUrl, automatic: bool(sync.automatic, true),
       lastSuccessfulSyncAt: baseUrl && isTimestamp(sync.lastSuccessfulSyncAt) ? sync.lastSuccessfulSyncAt : null },
     widget: { visible: bool(widget.visible, false), position: position(widget.position) },
     startup: { enabled: bool(startup.enabled, false) },
   };
 }
 
+export function loadDefaultBaseUrl(appPath: string): string {
+  const envUrl = normalizeBaseUrl(process.env.PLANNER_DEFAULT_SERVER_URL);
+  if (envUrl) return envUrl;
+  try {
+    const config: unknown = JSON.parse(fs.readFileSync(path.join(appPath, "planner-config.json"), "utf8"));
+    const configured = record(config) ? normalizeBaseUrl(config.defaultBaseUrl) : null;
+    if (configured) return configured;
+  } catch { /* Fall back to the local loopback server when no packaged config exists. */ }
+  return defaultBaseUrl;
+}
+
 export class SettingsStore {
   private readonly file: string;
-  value = defaults();
+  value: PlannerSettings;
   warning?: string;
   private unreadable = false;
 
-  constructor(directory: string) {
+  constructor(directory: string, fallbackBaseUrl: string = defaultBaseUrl) {
+    const initialBaseUrl = normalizeBaseUrl(fallbackBaseUrl) ?? defaultBaseUrl;
+    this.value = defaults(initialBaseUrl);
     this.file = path.join(directory, "planner-settings.json");
     try {
       const saved: unknown = JSON.parse(fs.readFileSync(this.file, "utf8"));
       if (!record(saved) || saved.schemaVersion !== 1) throw new Error("Invalid settings version");
-      this.value = parse(saved);
+      this.value = parse(saved, initialBaseUrl);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         this.unreadable = true;
@@ -61,7 +74,7 @@ export class SettingsStore {
         if (!record(theme) || typeof theme.darkMode !== "boolean" || typeof theme.systemTheme !== "boolean") {
           throw new Error("Invalid legacy theme");
         }
-        this.value = parse({ theme });
+        this.value = parse({ theme }, initialBaseUrl);
         this.save(this.value);
       } catch {
         this.warning = "기존 테마 설정을 이전하지 못했습니다.";

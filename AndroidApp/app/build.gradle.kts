@@ -3,6 +3,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val configuredServerUrl = (
+    providers.gradleProperty("plannerServerUrl").orNull
+        ?: System.getenv("PLANNER_DEFAULT_SERVER_URL")
+        ?: "http://10.0.2.2:5050"
+    ).trim().trimEnd('/')
+
+val releaseKeystorePath = providers.gradleProperty("plannerKeystorePath").orNull
+    ?: System.getenv("PLANNER_KEYSTORE_PATH")
+val releaseKeystorePassword = providers.gradleProperty("plannerKeystorePassword").orNull
+    ?: System.getenv("PLANNER_KEYSTORE_PASSWORD")
+val releaseKeyAlias = providers.gradleProperty("plannerKeyAlias").orNull
+    ?: System.getenv("PLANNER_KEY_ALIAS")
+val releaseKeyPassword = providers.gradleProperty("plannerKeyPassword").orNull
+    ?: System.getenv("PLANNER_KEY_PASSWORD")
+
 android {
     namespace = "com.example.planner"
     compileSdk = 35
@@ -13,10 +28,38 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "DEFAULT_SERVER_BASE_URL", "\"${configuredServerUrl.replace("\"", "\\\"")}\"")
+    }
+
+    signingConfigs {
+        if (!releaseKeystorePath.isNullOrBlank() &&
+            !releaseKeystorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
     }
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -38,4 +81,3 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
 }
-

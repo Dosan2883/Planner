@@ -27,6 +27,12 @@ npm start
 .\scripts\publish-windows.ps1
 ```
 
+공용 Docker 서버 주소가 사전 입력된 배포본을 만들려면 `-DefaultServerUrl`을 전달합니다. 로컬 서버 바이너리를 제외하려면 `-SkipBundledServer`를 함께 사용합니다.
+
+```powershell
+.\scripts\publish-windows.ps1 -DefaultServerUrl "https://planner.example.com" -SkipBundledServer
+```
+
 - `release/Planner-win-x64.zip`을 풀고 `Planner.exe`를 실행합니다.
 - **설정 → 동기화·기기 → 서버 앱 다운로드**에서 Windows x64용 `Planner.SyncServer.exe`를 원하는 경로에 저장하고 실행합니다. 기본 주소는 `http://127.0.0.1:5050`입니다.
 - 서버 실행 파일만 만들려면 `.\scripts\publish-windows.ps1 -ServerOnly`를 실행합니다. 결과는 `release/sync-server/Planner.SyncServer.exe`에 저장되며 개발 앱에서도 다운로드할 수 있습니다.

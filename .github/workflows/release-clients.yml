@@ -1,0 +1,125 @@
+name: Build and Release Clients
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "기본 공용 서버 HTTPS 주소 (미입력 시 PLANNER_PUBLIC_URL 변수 사용)"
+        type: string
+        default: ""
+      skip_bundled_server:
+        description: "Windows 배포본에서 로컬 서버 실행 파일 제외"
+        type: boolean
+        default: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: DesktopElectron/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install DesktopElectron dependencies
+        working-directory: DesktopElectron
+        run: npm ci
+
+      - name: Package Windows x64 zip
+        working-directory: DesktopElectron
+        shell: pwsh
+        env:
+          INPUT_SERVER_URL: ${{ inputs.server_url }}
+          VAR_SERVER_URL: ${{ vars.PLANNER_PUBLIC_URL }}
+          SKIP_BUNDLED: ${{ inputs.skip_bundled_server }}
+        run: |
+          $serverUrl = if ($env:INPUT_SERVER_URL) { $env:INPUT_SERVER_URL } else { $env:VAR_SERVER_URL }
+          $argsList = @()
+          if ($serverUrl) { $argsList += @("-DefaultServerUrl", $serverUrl) }
+          if ($env:SKIP_BUNDLED -eq "true" -or ($env:SKIP_BUNDLED -eq "" -and $serverUrl)) {
+            $argsList += "-SkipBundledServer"
+          }
+          .\scripts\publish-windows.ps1 @argsList
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planner-windows
+          path: DesktopElectron/release/Planner-win-x64.zip
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Build Android Release APK
+        working-directory: AndroidApp
+        env:
+          INPUT_SERVER_URL: ${{ inputs.server_url }}
+          VAR_SERVER_URL: ${{ vars.PLANNER_PUBLIC_URL }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PLANNER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLANNER_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PLANNER_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          chmod +x gradlew
+          server_url="${INPUT_SERVER_URL:-$VAR_SERVER_URL}"
+          gradle_args=()
+          if [ -n "$server_url" ]; then
+            gradle_args+=("-PplannerServerUrl=$server_url")
+          fi
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export PLANNER_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          fi
+          ./gradlew assembleRelease "${gradle_args[@]}"
+          apk_file="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          cp "$apk_file" "$RUNNER_TEMP/Planner-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planner-android
+          path: ${{ runner.temp }}/Planner-android.apk
+
+  publish-release:
+    needs: [build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-artifacts
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist-artifacts/Planner-win-x64.zip \
+            dist-artifacts/Planner-android.apk \
+            --title "Planner ${GITHUB_REF_NAME}" \
+            --generate-notes

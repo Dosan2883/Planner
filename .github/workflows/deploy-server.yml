@@ -1,0 +1,183 @@
+name: Deploy SyncServer to GCP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "SyncServer/**"
+      - "docker-compose.yml"
+      - "deploy/Caddyfile"
+      - "deploy/docker-compose.tunnel.yml"
+      - "deploy/backup.sh"
+      - ".github/workflows/deploy-server.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "SyncServer/**"
+      - "docker-compose.yml"
+      - "deploy/Caddyfile"
+      - "deploy/docker-compose.tunnel.yml"
+      - "deploy/backup.sh"
+      - ".github/workflows/deploy-server.yml"
+  workflow_dispatch:
+    inputs:
+      skip_deploy:
+        description: "GHCR 이미지 빌드만 수행하고 GCP 배포는 건너뛰기"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-sync-server
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build and test SyncServer
+        run: |
+          dotnet build SyncServer/Planner.SyncServer.csproj
+          node SyncServer/tests/multi-user.cjs
+
+      - name: Validate Docker Compose configs
+        run: |
+          docker compose --env-file .env.example config -q
+          CLOUDFLARE_TUNNEL_TOKEN=dummy docker compose --env-file .env.example \
+            -f docker-compose.yml -f deploy/docker-compose.tunnel.yml config -q
+
+  build-and-push:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_latest: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/planner-sync-server
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./SyncServer
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-gcp:
+    needs: build-and-push
+    if: github.event_name != 'pull_request' && inputs.skip_deploy != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy Docker Compose stack to Google Cloud VM
+        env:
+          GCP_HOST: ${{ secrets.GCP_HOST }}
+          GCP_USER: ${{ secrets.GCP_USER }}
+          GCP_PORT: ${{ secrets.GCP_PORT }}
+          GCP_SSH_KEY: ${{ secrets.GCP_SSH_KEY }}
+          GCP_SSH_KNOWN_HOSTS: ${{ secrets.GCP_SSH_KNOWN_HOSTS }}
+          GCP_DEPLOY_PATH: ${{ vars.GCP_DEPLOY_PATH }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "$GCP_HOST" ] || [ -z "$GCP_USER" ] || [ -z "$GCP_SSH_KEY" ]; then
+            echo "GCP_HOST, GCP_USER 또는 GCP_SSH_KEY 시크릿이 설정되지 않아 서버 배포 단계를 건너뜁니다."
+            exit 0
+          fi
+
+          port="${GCP_PORT:-22}"
+          deploy_path="${GCP_DEPLOY_PATH:-/opt/planner}"
+
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$GCP_SSH_KEY" > "$HOME/.ssh/id_gcp"
+          chmod 600 "$HOME/.ssh/id_gcp"
+
+          if [ -n "$GCP_SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$GCP_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          else
+            ssh-keyscan -p "$port" -H "$GCP_HOST" >> "$HOME/.ssh/known_hosts"
+          fi
+          chmod 644 "$HOME/.ssh/known_hosts"
+
+          ssh_opts="-i $HOME/.ssh/id_gcp -p $port -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          scp_opts="-i $HOME/.ssh/id_gcp -P $port -o StrictHostKeyChecking=yes -o BatchMode=yes"
+
+          ssh $ssh_opts "$GCP_USER@$GCP_HOST" "mkdir -p '$deploy_path/deploy'"
+          scp $scp_opts docker-compose.yml "$GCP_USER@$GCP_HOST:$deploy_path/docker-compose.yml"
+          scp $scp_opts deploy/Caddyfile deploy/docker-compose.tunnel.yml deploy/backup.sh \
+            "$GCP_USER@$GCP_HOST:$deploy_path/deploy/"
+
+          printf '%s' "$GHCR_TOKEN" | ssh $ssh_opts "$GCP_USER@$GCP_HOST" \
+            "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null"
+
+          ssh $ssh_opts "$GCP_USER@$GCP_HOST" "DEPLOY_PATH='$deploy_path' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          chmod +x deploy/backup.sh
+
+          if [ ! -f .env ]; then
+            echo "ERROR: $DEPLOY_PATH/.env 파일이 없습니다. 먼저 gcp-bootstrap.sh를 실행해 .env를 생성해 주세요." >&2
+            exit 1
+          fi
+
+          cleanup() {
+            docker logout ghcr.io >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker compose pull sync-server
+          docker compose up -d --no-build --remove-orphans
+
+          container_id="$(docker compose ps -q sync-server)"
+          for i in $(seq 1 30); do
+            status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id")"
+            if [ "$status" = "healthy" ]; then
+              echo "sync-server is healthy."
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "ERROR: sync-server did not become healthy (last status: $status)." >&2
+              docker compose logs --tail=80 sync-server >&2
+              exit 1
+            fi
+            sleep 3
+          done
+
+          docker compose ps
+          docker image prune -f >/dev/null || true
+          REMOTE

@@ -1,53 +1,99 @@
-# Planner 공용 동기화 서버
+# Planner 공용 동기화 서버 (Google Cloud Always Free + GitHub Actions Docker 배포)
 
-운영 호스트에는 Docker Compose, 공용 DNS 이름과 인바운드 TCP 443 연결이 필요합니다. 도메인의 A/AAAA 레코드를 호스트로 지정하고 `.env.example`을 `.env`로 복사하세요. 도메인, PostgreSQL 비밀번호, 연결 문자열, 서버 페퍼를 실제 값으로 설정합니다. Caddy가 TLS 인증서를 발급하고 SyncServer와 PostgreSQL은 Compose 내부 네트워크에서 통신합니다.
+운영 서버는 **Google Cloud Always Free (`e2-micro` · Ubuntu 22.04/24.04)**에 **Docker Compose**로 실행하며, 이미지 빌드와 배포는 **GitHub Actions + GHCR(`ghcr.io`)**으로 자동화합니다.
+
+## 1. Google Cloud Always Free VM 최초 1회 세팅
+
+1. Google Cloud 콘솔(**Compute Engine → VM instances → Create instance**)에서 무료 조건을 맞춰 VM을 생성합니다.
+   - **Region (필수)**: 미국 무료 3개 리전 중 택 1 — `us-west1` (Oregon), `us-central1` (Iowa), `us-east1` (South Carolina) *(서울 리전 선택 시 유료)*
+   - **Machine type**: `e2-micro` (1GB RAM · AMD64)
+   - **Boot disk**: Ubuntu 22.04 또는 24.04 LTS + **Standard persistent disk (`pd-standard`) 30GB 이하** *(Balanced/SSD 선택 시 유료)*
+   - **Firewall**: 직접 HTTPS(Caddy) 사용 시 **Allow HTTPS traffic** 체크 (Cloudflare Tunnel 사용 시 체크 불필요)
+   - **SSH 키**: GitHub Actions 배포용 SSH 키 쌍을 생성(`ssh-keygen -t ed25519 -C "planner-deploy" -f gcp-planner`)해 공개키(`.pub`)를 VM **Security → Manage access → Add item**에 등록합니다.
+   - **예산 알림**: Billing → Budgets & alerts에서 월 \$1 알림을 설정합니다.
+2. VM에 SSH 접속해 최초 1회 부트스트랩 스크립트를 실행합니다.
 
 ```sh
-docker compose up -d --build
-curl --fail https://planner.example.com/health
+# 직접 HTTPS(Caddy) 방식
+curl -fsSL https://raw.githubusercontent.com/Dosan2883/Planner/main/deploy/gcp-bootstrap.sh -o gcp-bootstrap.sh
+sudo bash gcp-bootstrap.sh
+
+# Cloudflare Tunnel(포트 미개방) 방식
+# sudo bash gcp-bootstrap.sh --tunnel
 ```
 
-공간 생성은 기본적으로 `invite_only`입니다. 다음 명령으로 최대 5회 사용할 수 있는 7일 유효 초대 코드를 발급합니다. 공개 등록을 운영하려면 `PLANNER_SPACE_CREATE_MODE=open`을 설정합니다.
+3. `gcp-bootstrap.sh`가 2GB 스왑, Docker, 자동 OS 보안 업데이트(`unattended-upgrades`), 그리고 랜덤 `PLANNER_SERVER_PEPPER`와 `POSTGRES_PASSWORD`가 채워진 `/opt/planner/.env`(`chmod 600`)를 자동 생성합니다. 파일에서 `PLANNER_DOMAIN`(및 터널 사용 시 `CLOUDFLARE_TUNNEL_TOKEN`)만 실제 값으로 수정하세요.
+
+직접 비밀값을 새로 생성하려면 `openssl` 없이 아래 명령을 사용합니다.
 
 ```sh
+# Linux / GCP Ubuntu (python3 기본 내장)
+python3 -c 'import secrets; print(secrets.token_urlsafe(36))'   # PLANNER_SERVER_PEPPER
+python3 -c 'import secrets; print(secrets.token_hex(24))'       # POSTGRES_PASSWORD
+```
+
+```powershell
+# Windows PC (Node.js)
+node -e "console.log(require('crypto').randomBytes(36).toString('base64url'))"  # PLANNER_SERVER_PEPPER
+node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"        # POSTGRES_PASSWORD
+```
+
+## 2. GitHub Actions 자동 배포 설정
+
+GitHub 저장소의 **Settings → Secrets and variables → Actions**에 아래 값을 등록합니다.
+
+| 구분 | 이름 | 설명 |
+| --- | --- | --- |
+| Secret | `GCP_HOST` | GCP VM 외부 IP (External IP) |
+| Secret | `GCP_USER` | GCP VM SSH 사용자명 (공개키에 등록한 사용자명, 예: `planner-deploy`) |
+| Secret | `GCP_SSH_KEY` | 배포용 SSH 개인 키 전문 (OpenSSH PEM) |
+| Secret *(선택)* | `GCP_PORT` | SSH 포트 (기본값: `22`) |
+| Secret *(선택)* | `GCP_SSH_KNOWN_HOSTS` | `ssh-keyscan -H <GCP_HOST>` 출력값 (미설정 시 배포 시 자동 조회) |
+| Variable *(선택)* | `GCP_DEPLOY_PATH` | 서버 배포 경로 (기본값: `/opt/planner`) |
+| Variable *(선택)* | `PLANNER_PUBLIC_URL` | 클라이언트 빌드 시 기본 주입할 `https://planner.example.com` 주소 |
+| Secret *(선택)* | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Android Release APK 자동 서명용 키스토어 |
+
+설정 완료 후 `main` 브랜치에 서버 관련 변경을 푸시하거나 Actions 탭에서 **Deploy SyncServer to GCP**를 실행하면:
+1. GitHub Actions에서 `dotnet build` 및 `multi-user.cjs` 통합 테스트 수행
+2. `linux/amd64,linux/arm64` 멀티아키텍처 Docker 이미지를 빌드해 GHCR에 푸시
+3. GCP VM으로 `docker-compose.yml` 및 `deploy/` 설정 전송 후 `docker compose pull && docker compose up -d --no-build` 실행 및 `healthy` 검증
+
+클라이언트(Windows ZIP + Android APK)는 `git tag v1.0.0 && git push origin v1.0.0` 푸시 시 **Build and Release Clients** 워크플로우가 GitHub Releases에 자동 업로드합니다.
+
+## 3. 수동 기동 및 초대 코드 발급
+
+```sh
+# 기본(Caddy 자동 HTTPS)
+docker compose up -d --build
+curl --fail https://planner.example.com/health
+
+# Cloudflare Tunnel 모드
+docker compose -f docker-compose.yml -f deploy/docker-compose.tunnel.yml up -d --build
+```
+
+공간 생성은 기본적으로 `invite_only`입니다. 최대 5회 사용 가능한 7일 유효 초대 코드를 발급합니다.
+
+```sh
+cd /opt/planner
 docker compose exec -T sync-server dotnet Planner.SyncServer.dll create-invite 5 7
 ```
 
-Electron 또는 Android의 **설정 → 동기화·기기**에서 HTTPS 서버 주소를 저장한 뒤 새 공간을 만들거나 일회용 코드로 연결합니다. 주 기기를 잃어버리면 보관한 복구 키로 복구합니다. 복구 직후 새 복구 키를 보관하세요.
-
-## 로컬 모드와 데이터 이관
-
-`PLANNER_MODE=single_user`가 기본값입니다. Electron의 다운로드형 서버와 WPF는 같은 PC에서 루프백 주소로 연결합니다. Android 에뮬레이터는 호스트 루프백의 별칭인 `http://10.0.2.2:5050`을 사용하며, 실제 Android 기기에서는 HTTPS 공용 서버를 사용합니다.
-
-소규모 서버에는 `PLANNER_MODE=multi_user`, `PLANNER_DB_PROVIDER=sqlite`, `DB_CONNECTION_STRING=Data Source=/absolute/path/planner.db`를 지정할 수 있습니다. `PLANNER_PUBLIC_URL`에 HTTPS 주소, `PLANNER_SERVER_PEPPER`에 32자 이상의 임의 값도 지정합니다. TLS 종료 프록시의 IP만 `PLANNER_TRUSTED_PROXY`로 지정합니다. Kestrel에서 직접 HTTPS를 종료하는 구성도 사용할 수 있습니다.
-
-기존 JSON을 이관하려면 멀티유저 DB 설정을 적용한 서버에서 `PLANNER_DATA_DIR`로 원본 폴더를 지정하고 명령을 실행합니다. R2 원본에는 `PLANNER_STORAGE=R2`와 기존 `R2_*` 환경 변수를 사용합니다.
+## 4. 기존 JSON 데이터 이관
 
 ```sh
-dotnet Planner.SyncServer.dll import-json "이관용 주 기기" electron
+cd /opt/planner
+docker compose run --rm -v /path/to/legacy-data:/legacy:ro -e PLANNER_DATA_DIR=/legacy \
+  sync-server dotnet Planner.SyncServer.dll import-json "이관용 주 기기" electron
 ```
 
-명령 출력에 포함된 복구 키로 앱에서 주 기기를 등록하면 이관용 토큰이 폐기되고 새 복구 키가 발급됩니다. 출력은 비밀로 보관하세요. 기존 파일을 수정하지 않으며 같은 원본의 중복 이관을 거부합니다.
+## 5. 백업과 복원 리허설
 
-## 백업과 복원 리허설
-
-운영 호스트에 `age`와 AWS CLI를 설치합니다. 백업 작업에 `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `PLANNER_BACKUP_RECIPIENT`를 전달합니다. R2 버킷에는 백업 접두사(기본 `planner-backup/`)의 객체를 30일 뒤 만료시키는 수명 주기 규칙을 적용합니다. 운영자의 스케줄러에서 다음 백업을 하루 한 번 실행합니다.
+R2 버킷에는 `planner-backup/` 접두사 30일 만료 수명 주기 규칙을 적용하고, 호스트 `cron`에서 일일 백업을 실행합니다.
 
 ```sh
+cd /opt/planner
 sh deploy/backup.sh backup
-```
-
-월 1회 `PLANNER_BACKUP_IDENTITY`에 age 개인 키 파일을 지정하고 최신 백업을 임시 DB에 복원합니다. 스크립트는 복원 뒤 기본 테이블을 조회하고 임시 DB를 삭제합니다.
-
-```sh
-sh deploy/backup.sh restore-check planner-20261228T030000Z.dump.age
-```
-
-## 서버 통합 검증
-
-저장소 루트에서 다음 명령을 실행합니다. Node.js 22.13 이상이 필요합니다.
-
-```sh
-dotnet build SyncServer/Planner.SyncServer.csproj
-node SyncServer/tests/multi-user.cjs
+sh deploy/backup.sh list
+PLANNER_BACKUP_IDENTITY=/secure/age-key.txt sh deploy/backup.sh restore-check planner-20261228T030000Z.dump.age
+PLANNER_BACKUP_IDENTITY=/secure/age-key.txt sh deploy/backup.sh restore planner-20261228T030000Z.dump.age --confirm-overwrite
 ```

@@ -27,6 +27,7 @@ async function main() {
     PLANNER_DB_PROVIDER: postgres ? "postgres" : "sqlite",
     PLANNER_SPACE_CREATE_MODE: "invite_only", DB_CONNECTION_STRING: postgres ?? "Data Source=" + database,
     PLANNER_DATA_DIR: directory, PLANNER_STORAGE: "Local",
+    PLANNER_TRUSTED_PROXY: "127.0.0.1,10.0.0.0/8",
     PLANNER_PUBLIC_URL: "https://planner.test", PLANNER_SERVER_PEPPER: "test-pepper-only-not-for-production" };
   const admin = (...args) => spawnSync("dotnet", [dll, ...args], { env, encoding: "utf8" });
   let server;
@@ -80,6 +81,10 @@ async function main() {
       if (!alive) await pause(125);
     }
     assert.ok(alive, "SyncServer did not start");
+    const healthcheck = spawnSync("dotnet", [dll, "healthcheck"], {
+      env: { ...env, PLANNER_HEALTHCHECK_URL: origin + "/health" }, encoding: "utf8",
+    });
+    assert.equal(healthcheck.status, 0, "healthcheck CLI failed");
     await request(400, "GET", notes, { secure: false });
     await get(notes, undefined, 401);
 

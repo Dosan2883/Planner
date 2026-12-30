@@ -3,7 +3,17 @@
 }
 
 {$PLANNER_DOMAIN} {
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        X-Frame-Options "DENY"
+        -Server
+    }
+
     reverse_proxy sync-server:5050 {
         health_uri /health
+        health_interval 15s
+        health_timeout 5s
     }
 }

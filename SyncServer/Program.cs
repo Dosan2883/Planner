@@ -4,6 +4,22 @@ using Planner.SyncServer.Endpoints;
 using Planner.SyncServer.Repositories;
 using Planner.SyncServer.Storage;
 
+if (args.FirstOrDefault() == "healthcheck")
+{
+    var healthUrl = Environment.GetEnvironmentVariable("PLANNER_HEALTHCHECK_URL") ?? "http://127.0.0.1:5050/health";
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        using var response = await http.GetAsync(healthUrl);
+        Environment.ExitCode = response.IsSuccessStatusCode ? 0 : 1;
+    }
+    catch
+    {
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 var cli = args.FirstOrDefault() is "import-json" or "create-invite";
 var builder = WebApplication.CreateBuilder(cli ? [] : args);
 var multiUser = builder.Configuration["PLANNER_MODE"] switch
@@ -57,7 +73,16 @@ else
     });
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health", async (HttpContext context, CancellationToken cancellationToken) =>
+{
+    if (multiUser)
+    {
+        var db = context.RequestServices.GetRequiredService<PlannerDb>();
+        if (!await db.Database.CanConnectAsync(cancellationToken))
+            return Results.Json(new { status = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    return Results.Ok(new { status = "ok" });
+});
 app.MapNoteEndpoints(multiUser);
 app.MapCalendarTodoEndpoints(multiUser);
 await app.RunAsync();

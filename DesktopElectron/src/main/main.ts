@@ -6,7 +6,7 @@ import type { ApiResult, CalendarTodoDto, DataKind, NoteDto, SyncOutcome } from 
 import { ApiClient, failure, hasText, isDate, isHealth, isId, isNote, isNotes, isSaveSubtask, isSaveTodo, isTodo, isTodos, noContent, normalizeBaseUrl, success } from "./api";
 import { DeviceTokenStore } from "./auth";
 import { DeviceManager } from "./devices";
-import { SettingsStore, applySettingsPatch } from "./settings";
+import { SettingsStore, applySettingsPatch, loadDefaultBaseUrl } from "./settings";
 import { WindowManager } from "./windows";
 
 let settings: SettingsStore;
@@ -256,7 +256,7 @@ listen("drag-end", window => windows.dragEnd(window));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.whenReady().then(() => {
-    settings = new SettingsStore(app.getPath("userData"));
+    settings = new SettingsStore(app.getPath("userData"), loadDefaultBaseUrl(app.getAppPath()));
     auth = new DeviceTokenStore(app.getPath("userData"));
     devices = new DeviceManager(auth, () => settings.value.sync.baseUrl, client, resetConnection);
     windows.createMain();

@@ -2,8 +2,12 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
     depends_on:
-      - sync-server
+      sync-server:
+        condition: service_healthy
     environment:
       PLANNER_DOMAIN: ${PLANNER_DOMAIN:?Set PLANNER_DOMAIN}
     ports:
@@ -12,13 +16,22 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       edge:
         ipv4_address: 172.30.93.2
 
   sync-server:
+    image: ${PLANNER_SERVER_IMAGE:-ghcr.io/dosan2883/planner-sync-server:latest}
     build: ./SyncServer
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -29,8 +42,23 @@ services:
       PLANNER_PUBLIC_URL: https://${PLANNER_DOMAIN:?Set PLANNER_DOMAIN}
       PLANNER_SERVER_PEPPER: ${PLANNER_SERVER_PEPPER:?Set PLANNER_SERVER_PEPPER}
       PLANNER_SPACE_CREATE_MODE: ${PLANNER_SPACE_CREATE_MODE:-invite_only}
-      PLANNER_TRUSTED_PROXY: 172.30.93.2
-      DB_CONNECTION_STRING: ${DB_CONNECTION_STRING:?Set DB_CONNECTION_STRING}
+      PLANNER_TRUSTED_PROXY: ${PLANNER_TRUSTED_PROXY:-172.30.93.2}
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-planner}
+      POSTGRES_DB: ${POSTGRES_DB:-planner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      DB_CONNECTION_STRING: ${DB_CONNECTION_STRING:-}
+    healthcheck:
+      test: ["CMD", "dotnet", "Planner.SyncServer.dll", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - edge
       - database
@@ -38,17 +66,25 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
     environment:
-      POSTGRES_USER: planner
-      POSTGRES_DB: planner
+      POSTGRES_USER: ${POSTGRES_USER:-planner}
+      POSTGRES_DB: ${POSTGRES_DB:-planner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "planner", "-d", "planner"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-planner} -d $${POSTGRES_DB:-planner}"]
       interval: 5s
       timeout: 3s
       retries: 10
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - database
 

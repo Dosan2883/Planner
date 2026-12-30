@@ -1,10 +1,11 @@
 package com.example.planner.core.network
 
+import com.example.planner.BuildConfig
 import com.example.planner.core.auth.DeviceConnection
 import java.net.URI
 
 object NetworkConfig {
-    const val DEFAULT_SERVER_BASE_URL = "http://10.0.2.2:5050"
+    val DEFAULT_SERVER_BASE_URL: String = normalize(BuildConfig.DEFAULT_SERVER_BASE_URL) ?: "http://10.0.2.2:5050"
 
     @Volatile var SERVER_BASE_URL: String = DEFAULT_SERVER_BASE_URL
         private set
