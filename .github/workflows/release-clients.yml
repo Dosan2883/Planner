@@ -44,12 +44,13 @@ jobs:
           SKIP_BUNDLED: ${{ inputs.skip_bundled_server }}
         run: |
           $serverUrl = if ($env:INPUT_SERVER_URL) { $env:INPUT_SERVER_URL } else { $env:VAR_SERVER_URL }
-          $argsList = @()
-          if ($serverUrl) { $argsList += @("-DefaultServerUrl", $serverUrl) }
+          $serverUrl = if ($serverUrl) { $serverUrl.Trim() } else { "" }
+          $params = @{}
+          if ($serverUrl) { $params.DefaultServerUrl = $serverUrl }
           if ($env:SKIP_BUNDLED -eq "true" -or ($env:SKIP_BUNDLED -eq "" -and $serverUrl)) {
-            $argsList += "-SkipBundledServer"
+            $params.SkipBundledServer = $true
           }
-          .\scripts\publish-windows.ps1 @argsList
+          .\scripts\publish-windows.ps1 @params
 
       - uses: actions/upload-artifact@v4
         with:
