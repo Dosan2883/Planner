@@ -53,12 +53,6 @@ $env:R2_BUCKET_NAME = "R2 버킷 이름"
 dotnet run --project .\SyncServer\Planner.SyncServer.csproj
 ```
 
-기존 WPF 클라이언트는 다음과 같이 실행할 수 있습니다.
-
-```powershell
-dotnet run --project .\DesktopApp\Planner.Desktop.csproj
-```
-
 Android Studio에서 `AndroidApp` 폴더를 열고 핸드폰 앱을 실행할 수 있습니다.
 
 서버는 `notes.json`과 `calendar-todos.json` 객체를 R2 버킷에 저장합니다. 기존 서버 로컬 `data` 폴더에 JSON 파일이 있고 R2에 같은 객체가 없으면 서버 시작 시 해당 파일을 R2로 한 번 옮깁니다. R2에 객체가 이미 있으면 그 데이터를 유지합니다.
@@ -75,12 +69,7 @@ Planner/
 │  ├─ Repositories/            메모·일정 저장 담당
 │  ├─ Storage/                 로컬 파일 및 Cloudflare R2 저장소
 │  └─ Endpoints/               HTTP 주소 담당
-├─ DesktopApp/                 C# WPF 컴퓨터 프로그램
-│  ├─ Shell/                   메인 화면 연결용 코드
-│  ├─ Infrastructure/          여러 기능이 함께 쓰는 기본 코드
-│  └─ Features/
-│     ├─ Notes/                메모 기능
-│     └─ CalendarTodos/        캘린더 할 일 기능
+├─ DesktopElectron/            Electron 컴퓨터 프로그램
 └─ AndroidApp/                 Kotlin Android 핸드폰 앱
    └─ app/src/main/
       ├─ java/com/example/planner/core/network/
@@ -114,7 +103,7 @@ Planner/
 ```text
 SyncServer/Endpoints/ReminderEndpoints.cs
 SyncServer/Models/Reminder.cs
-DesktopApp/Features/Reminders/...
+DesktopElectron/src/renderer/...
 AndroidApp/.../features/reminders/...
 ```
 

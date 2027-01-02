@@ -68,6 +68,7 @@ export class WindowManager {
   setWidget(settings: PlannerSettings["widget"]): void {
     if (settings.visible) {
       if (!this.windows.has("dday")) this.create("dday", settings.position);
+      this.windows.get("dday")?.setAlwaysOnTop(settings.alwaysOnTop);
     } else {
       this.windows.get("dday")?.destroy();
     }

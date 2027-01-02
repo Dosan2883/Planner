@@ -192,6 +192,7 @@ function applySettings(value: PlannerSettings): void {
   const previous = settings;
   const addressChanged = !!previous && previous.sync.baseUrl !== value.sync.baseUrl;
   settings = value;
+  ddayView.settingsChanged(value.widget.alwaysOnTop);
   theme = value.theme;
   applyTheme();
   settingsView.update(value);

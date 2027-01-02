@@ -68,6 +68,8 @@ if (process.versions.electron) {
     await click(main, '[data-option="widget"]');
     await until(() => windowFor("dday")?.isVisible(), "separate D-DAY window");
     const widget = windowFor("dday");
+    await click(widget, ".dday-pin");
+    await until(() => widget.isAlwaysOnTop(), "widget always on top");
     const bounds = widget.getBounds();
     const area = screen.getDisplayMatching(main.getBounds()).workArea;
     assert.deepEqual(bounds, { x: area.x + area.width - 320 - 16, y: area.y + 16, width: 320, height: 470 });
@@ -137,7 +139,16 @@ if (process.versions.electron) {
     await visible(cal, ".subtask .completed");
     await click(cal, ".subtask button");
     await until(() => js(cal, "!document.querySelector('.subtask')"), "subtask deleted");
-    await click(cal, ".agenda-card input[type=checkbox]");
+    await click(widget, ".dday-paper-task:not(.is-subtask) .dday-row-action");
+    await fill(widget, '.dday-editor [name=text]', "위젯 세부 일정");
+    await click(widget, '.dday-editor [type=submit]');
+    await text(widget, "위젯 세부 일정");
+    await click(widget, ".dday-paper-task.is-subtask input");
+    await visible(widget, ".dday-paper-task.is-subtask.is-completed");
+    await click(widget, ".dday-paper-task.is-subtask .dday-row-action");
+    await action(widget, "삭제", "dialog button");
+    await until(async () => !(await body(widget)).includes("위젯 세부 일정"), "widget subtask deleted");
+    await click(widget, ".dday-paper-task:not(.is-subtask) input");
     await visible(cal, ".agenda-card .completed");
     await click(cal, ".agenda-card input[type=checkbox]");
     await until(() => js(cal, "!document.querySelector('.agenda-card .completed')"), "schedule reopened");
@@ -186,6 +197,8 @@ if (process.versions.electron) {
   async function restart(main) {
     await until(() => windowFor("dday")?.isVisible(), "persisted widget setting");
     const widget = windowFor("dday");
+    assert.equal(widget.isAlwaysOnTop(), true);
+    await visible(widget, '.dday-pin[aria-pressed="true"]');
     await text(widget, "보관 일정");
     await text(widget, "보관 메모");
     assert.equal(await js(main, "document.documentElement.dataset.theme"), "dark");

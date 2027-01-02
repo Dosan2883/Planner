@@ -42,7 +42,7 @@ function saveWidget(visible: boolean): void {
   clearTimeout(positionTimer);
   const value = settings.value;
   const position = pendingWidgetPosition ?? value.widget.position;
-  if (saveInternal({ ...value, widget: { visible, position } })) pendingWidgetPosition = undefined;
+  if (saveInternal({ ...value, widget: { ...value.widget, visible, position } })) pendingWidgetPosition = undefined;
 }
 
 function client(): ApiClient {
@@ -181,7 +181,7 @@ handle("settings:update", (_window, patch) => {
   }
   if (next.sync.automatic !== previous.sync.automatic) setSyncTimer();
   if (next.sync.baseUrl !== previous.sync.baseUrl) resetConnection();
-  if (next.widget.visible !== previous.widget.visible) {
+  if (next.widget.visible !== previous.widget.visible || next.widget.alwaysOnTop !== previous.widget.alwaysOnTop) {
     if (!next.widget.visible) {
       clearTimeout(positionTimer);
       pendingWidgetPosition = undefined;

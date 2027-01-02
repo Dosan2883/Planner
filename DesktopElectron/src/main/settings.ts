@@ -16,7 +16,7 @@ function defaults(baseUrl: string = defaultBaseUrl): PlannerSettings {
     calendar: { weekStartsOn: 0, showPast: true },
     memo: { autoSave: true, confirmDelete: true },
     sync: { baseUrl, automatic: true, lastSuccessfulSyncAt: null },
-    widget: { visible: false, position: null },
+    widget: { visible: false, alwaysOnTop: false, position: null },
     startup: { enabled: false },
   };
 }
@@ -31,7 +31,7 @@ function parse(value: Record<string, unknown>, fallbackBaseUrl: string = default
     memo: { autoSave: bool(memo.autoSave, true), confirmDelete: bool(memo.confirmDelete, true) },
     sync: { baseUrl: baseUrl ?? fallbackBaseUrl, automatic: bool(sync.automatic, true),
       lastSuccessfulSyncAt: baseUrl && isTimestamp(sync.lastSuccessfulSyncAt) ? sync.lastSuccessfulSyncAt : null },
-    widget: { visible: bool(widget.visible, false), position: position(widget.position) },
+    widget: { visible: bool(widget.visible, false), alwaysOnTop: bool(widget.alwaysOnTop, false), position: position(widget.position) },
     startup: { enabled: bool(startup.enabled, false) },
   };
 }
@@ -118,6 +118,7 @@ export function applySettingsPatch(current: PlannerSettings, patch: unknown): Pl
           next.sync.baseUrl = url;
           break;
         }
+        case "widget.alwaysOnTop": if (typeof value !== "boolean") return null; next.widget.alwaysOnTop = value; break;
         case "widget.visible": if (typeof value !== "boolean") return null; next.widget.visible = value; break;
         case "startup.enabled": if (typeof value !== "boolean") return null; next.startup.enabled = value; break;
         default: return null;

@@ -50,7 +50,7 @@ export interface PlannerSettings {
   calendar: { weekStartsOn: 0 | 1; showPast: boolean };
   memo: { autoSave: boolean; confirmDelete: boolean };
   sync: { baseUrl: string; automatic: boolean; lastSuccessfulSyncAt: string | null };
-  widget: { visible: boolean; position: { x: number; y: number } | null };
+  widget: { visible: boolean; alwaysOnTop: boolean; position: { x: number; y: number } | null };
   startup: { enabled: boolean };
 }
 
@@ -59,7 +59,7 @@ export type SettingsPatch = {
   calendar?: Partial<PlannerSettings["calendar"]>;
   memo?: Partial<PlannerSettings["memo"]>;
   sync?: Partial<Pick<PlannerSettings["sync"], "baseUrl" | "automatic">>;
-  widget?: Pick<PlannerSettings["widget"], "visible">;
+  widget?: Partial<Pick<PlannerSettings["widget"], "visible" | "alwaysOnTop">>;
   startup?: PlannerSettings["startup"];
 };
 
