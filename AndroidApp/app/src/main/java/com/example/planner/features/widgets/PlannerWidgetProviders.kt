@@ -14,8 +14,7 @@ abstract class BasePlannerWidgetProvider(
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        PlannerWidgetUpdater.updateIds(context, appWidgetManager, appWidgetIds, kind)
-        PlannerWidgetUpdater.fetchAndRefreshAsync(context, goAsync())
+        PlannerWidgetUpdater.updateIdsAsync(context, appWidgetManager, appWidgetIds, kind, goAsync(), fetch = true)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -24,7 +23,7 @@ abstract class BasePlannerWidgetProvider(
         appWidgetId: Int,
         newOptions: Bundle
     ) {
-        PlannerWidgetUpdater.updateIds(context, appWidgetManager, intArrayOf(appWidgetId), kind)
+        PlannerWidgetUpdater.updateIdsAsync(context, appWidgetManager, intArrayOf(appWidgetId), kind, goAsync())
     }
 }
 

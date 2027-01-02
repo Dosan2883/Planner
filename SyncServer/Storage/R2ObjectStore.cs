@@ -13,7 +13,12 @@ public sealed class R2ObjectStore : IObjectStore, IDisposable
     // 필수 R2 환경 설정으로 S3 호환 클라이언트를 초기화합니다.
     public R2ObjectStore(IConfiguration configuration)
     {
-        var accountId = Required(configuration, "R2_ACCOUNT_ID");
+        var endpoint = configuration["R2_ENDPOINT_URL"];
+        if (string.IsNullOrWhiteSpace(endpoint))
+            endpoint = $"https://{Required(configuration, "R2_ACCOUNT_ID")}.r2.cloudflarestorage.com";
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
+            !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+            throw new InvalidOperationException("R2_ENDPOINT_URL must be an HTTP(S) endpoint.");
         var accessKeyId = Required(configuration, "R2_ACCESS_KEY_ID");
         var secretAccessKey = Required(configuration, "R2_SECRET_ACCESS_KEY");
         _bucket = Required(configuration, "R2_BUCKET_NAME");
@@ -21,7 +26,7 @@ public sealed class R2ObjectStore : IObjectStore, IDisposable
 
         _client = new AmazonS3Client(accessKeyId, secretAccessKey, new AmazonS3Config
         {
-            ServiceURL = $"https://{accountId}.r2.cloudflarestorage.com",
+            ServiceURL = endpoint,
             ForcePathStyle = true,
             AuthenticationRegion = "auto"
         });

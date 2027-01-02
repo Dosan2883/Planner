@@ -25,7 +25,7 @@ class DdayTodoAdapter(
     fun setShowMemo(show: Boolean) {
         if (showMemo == show) return
         showMemo = show
-        notifyDataSetChanged()
+        notifyItemRangeChanged(0, itemCount)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = DdayTodoViewHolder(

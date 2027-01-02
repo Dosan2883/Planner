@@ -8,6 +8,7 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import com.example.planner.R
+import com.example.planner.BuildConfig
 import com.example.planner.core.network.NetworkConfig
 import com.example.planner.core.settings.PlannerSettings
 import com.example.planner.core.settings.StartScreen
@@ -53,6 +54,8 @@ class SettingsController(
     }
 
     fun setup() = with(binding) {
+        settingsVersionSummary.text = "${BuildConfig.VERSION_NAME} ›"
+        settingsVersionDetail.text = BuildConfig.VERSION_NAME
         settingsBackButton.setOnClickListener {
             if (!handleBack()) onBack()
         }
@@ -77,7 +80,7 @@ class SettingsController(
         rowStartScreen.setOnClickListener { showStartScreenPicker() }
         rowAppInfo.setOnClickListener { setTab(SettingsTab.APP_INFO) }
         buttonContactDeveloper.setOnClickListener {
-            showInfoDialog("개발자 문의", "D-DAY Planner Android v1.0.0\n문의 사항은 프로젝트 저장소 이슈로 남겨 주세요.")
+            showInfoDialog("개발자 문의", "D-DAY Planner Android v${BuildConfig.VERSION_NAME}\n문의 사항은 프로젝트 저장소 이슈로 남겨 주세요.")
         }
 
         rowWeekStart.setOnClickListener { showWeekStartPicker() }

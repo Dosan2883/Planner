@@ -22,7 +22,7 @@ public sealed class EfCalendarTodoRepository(PlannerDb db, RelationalWrites writ
         var todos = db.Todos.AsNoTracking().Where(x => x.SpaceId == spaceId);
         if (date is { } day) todos = todos.Where(x => x.Date == day);
         todos = updatedAfter is { } since ? todos.Where(x => x.UpdatedAt > since) : todos.Where(x => x.DeletedAt == null);
-        return await todos.Include(x => x.Subtasks).OrderBy(x => x.Date)
+        return await todos.Include(x => x.Subtasks).AsSplitQuery().OrderBy(x => x.Date)
             .ThenByDescending(x => x.UpdatedAt).ThenBy(x => x.Id).ToListAsync();
     }
 
@@ -54,6 +54,8 @@ public sealed class EfCalendarTodoRepository(PlannerDb db, RelationalWrites writ
     public Task<CalendarTodo?> AddSubtaskAsync(Guid spaceId, Guid todoId, SaveCalendarSubtaskRequest request, Guid? requestId = null) =>
         ChangeAsync(spaceId, todoId, null, todo =>
         {
+            if (todo.Subtasks.Count >= 100)
+                throw new CalendarValidationException("일정당 세부 할 일은 100개까지 저장할 수 있습니다.");
             var date = request.DueDate ?? todo.Date;
             if (JsonCalendarTodoRepository.IsAfterParent(date, request.DueTime, todo.Date, todo.DueTime))
                 throw new CalendarValidationException("세부 할 일 날짜와 시간은 큰 할 일 마감을 넘을 수 없습니다.");
@@ -97,6 +99,8 @@ public sealed class EfCalendarTodoRepository(PlannerDb db, RelationalWrites writ
             var todo = await db.Todos.Include(x => x.Subtasks)
                 .SingleOrDefaultAsync(x => x.SpaceId == spaceId && x.Id == id && x.DeletedAt == null);
             if (todo is null || (subtaskId is { } child && !todo.Subtasks.Exists(x => x.Id == child))) return null;
+            if (creatingSubtask && await db.Set<CalendarSubtask>().CountAsync(x => x.SpaceId == spaceId) >= 20_000)
+                throw new CalendarValidationException("공간의 세부 할 일 저장 한도에 도달했습니다.");
             if (!creatingSubtask) RelationalWrites.RequireVersion(expectedVersion, todo.Version, todo);
             if (!change(todo)) return null;
             todo.Version++;

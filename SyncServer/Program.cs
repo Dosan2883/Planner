@@ -38,6 +38,7 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
 if (multiUser) PublicServer.Configure(builder);
 else
 {
+    builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
     var urls = builder.Configuration["urls"] ?? "http://127.0.0.1:5050";
     if (urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Any(url => !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.IsLoopback))
@@ -68,6 +69,9 @@ else
         var ip = context.Connection.RemoteIpAddress;
         if (ip is null || !IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        else if (!string.Equals(context.Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+                 && context.Request.Host.Host != "127.0.0.1" && context.Request.Host.Host is not ("::1" or "[::1]"))
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
         else
             await next();
     });
@@ -90,7 +94,7 @@ await app.RunAsync();
 static async Task MigrateLegacyFilesAsync(WebApplication app)
 {
     var objectStore = app.Services.GetRequiredService<IObjectStore>();
-    var dataDirectory = Path.Combine(app.Environment.ContentRootPath, "data");
+    var dataDirectory = app.Configuration["PLANNER_DATA_DIR"] ?? Path.Combine(app.Environment.ContentRootPath, "data");
     // 메모와 일정 데이터를 기존 파일에서 같은 이름의 R2 객체로 이전합니다.
     foreach (var objectName in new[] { "notes.json", "calendar-todos.json" })
     {

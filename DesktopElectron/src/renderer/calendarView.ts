@@ -361,9 +361,15 @@ export class CalendarView {
               this.closeEditor();
               this.edit(latest);
             }), this.action("내 초안을 새 일정으로 저장", async () => {
-              const saved = await run(form, true);
-              if (saved.ok && this.modal === overlay) { this.closeEditor(); this.refresh(); }
-              else if (!saved.ok) error.textContent = saved.message;
+              if (this.modalBusy || this.settings()?.sync.baseUrl !== address) return;
+              this.modalBusy = true;
+              fields.disabled = true;
+              try {
+                const saved = await run(form, true);
+                if (saved.ok && this.modal === overlay) { this.modalBusy = false; this.closeEditor(); this.refresh(); }
+                else if (!saved.ok) error.textContent = saved.message;
+              } catch { error.textContent = "일정을 저장하지 못했습니다."; }
+              finally { fields.disabled = false; this.modalBusy = false; }
             }));
             this.refresh();
           }

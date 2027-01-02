@@ -12,19 +12,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 class NotesViewModel(
     private val repository: NoteRepository = NoteRepository()
 ) : ViewModel() {
     private val _state = MutableStateFlow(NotesUiState())
+    private var refreshJob: Job? = null
     val state: StateFlow<NotesUiState> = _state.asStateFlow()
 
     fun clearConnection(message: String?) {
         _state.value = NotesUiState(status = message ?: "서버 연결 대기 중")
-    }
-
-    init {
-        refresh()
     }
 
     fun selectNote(id: String?) {
@@ -36,8 +34,9 @@ class NotesViewModel(
     }
 
     fun refresh(onComplete: ((Boolean) -> Unit)? = null) {
+        refreshJob?.cancel()
         val generation = DeviceConnection.generation
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)
             try {
                 val notes = repository.getAll().sortedByDescending { it.updatedAt }
@@ -47,6 +46,7 @@ class NotesViewModel(
                     ?: notes.firstOrNull()?.id
                 _state.value = _state.value.copy(
                     notes = notes,
+                    hasSynced = true,
                     selectedNoteId = selected,
                     status = "동기화 완료 · ${notes.size}개",
                     isLoading = false

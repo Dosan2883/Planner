@@ -19,6 +19,9 @@ public sealed class PairingService(PlannerDb db, PublicServerOptions options)
         string? locator = null;
         if (manual)
         {
+            await db.PairingSessions.Where(x => x.ManualLocatorHash != null &&
+                (x.ExpiresAt <= now || x.Status == "completed" || x.Status == "cancelled"))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ManualLocatorHash, (string?)null));
             do
             {
                 code = Secrets.NewManualCode();
@@ -64,10 +67,10 @@ public sealed class PairingService(PlannerDb db, PublicServerOptions options)
         if (session.ExpiresAt <= DateTimeOffset.UtcNow) return Results.NotFound();
         if (session.CodeHash != hash || session.Status != "pending" || !ValidDevice(request.DeviceName, request.Platform))
         {
-            if (manual && session.Status is "pending" or "awaiting_approval")
+            if (manual && session.CodeHash != hash && session.Status is ("pending" or "awaiting_approval"))
             {
                 session.FailedAttempts++;
-                if (session.FailedAttempts >= 3) session.Status = "cancelled";
+                if (session.FailedAttempts >= 3) { session.Status = "cancelled"; session.ManualLocatorHash = null; }
                 await db.SaveChangesAsync();
                 await transaction.CommitAsync();
             }
@@ -110,6 +113,7 @@ public sealed class PairingService(PlannerDb db, PublicServerOptions options)
         session.Status = "completed";
         session.UsedAt = DateTimeOffset.UtcNow;
         session.ClaimHash = null;
+        session.ManualLocatorHash = null;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return Results.Ok(credentials);
@@ -133,6 +137,7 @@ public sealed class PairingService(PlannerDb db, PublicServerOptions options)
         if (approve ? session.Status != "awaiting_approval" : session.Status is not ("pending" or "awaiting_approval" or "approved"))
             return Results.Conflict();
         session.Status = approve ? "approved" : "cancelled";
+        if (!approve) session.ManualLocatorHash = null;
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return approve ? Results.Ok(new { session.Status }) : Results.NoContent();

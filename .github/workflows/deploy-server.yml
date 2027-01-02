@@ -33,6 +33,18 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: planner
+          POSTGRES_PASSWORD: planner-test
+          POSTGRES_DB: planner_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U planner -d planner_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +59,9 @@ jobs:
       - name: Build and test SyncServer
         run: |
           dotnet build SyncServer/Planner.SyncServer.csproj
+          node SyncServer/tests/single-user.cjs
           node SyncServer/tests/multi-user.cjs
+          PLANNER_TEST_POSTGRES='Host=localhost;Port=5432;Database=planner_test;Username=planner;Password=planner-test' node SyncServer/tests/multi-user.cjs
 
       - name: Validate Docker Compose configs
         run: |
@@ -113,6 +127,8 @@ jobs:
           GCP_DEPLOY_PATH: ${{ vars.GCP_DEPLOY_PATH }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -eu
           if [ -z "$GCP_HOST" ] || [ -z "$GCP_USER" ] || [ -z "$GCP_SSH_KEY" ]; then
@@ -122,16 +138,19 @@ jobs:
 
           port="${GCP_PORT:-22}"
           deploy_path="${GCP_DEPLOY_PATH:-/opt/planner}"
+          case "$port" in *[!0-9]*|'') echo "Invalid SSH port" >&2; exit 1;; esac
+          case "$deploy_path" in /*) ;; *) echo "Deploy path must be absolute" >&2; exit 1;; esac
+          case "$deploy_path" in *[!a-zA-Z0-9_./-]*) echo "Invalid deploy path" >&2; exit 1;; esac
+          case "$GHCR_USER$REPOSITORY_OWNER" in *[!a-zA-Z0-9_-]*) echo "Invalid registry identity" >&2; exit 1;; esac
+          case "$GCP_USER" in *[!a-zA-Z0-9_-]*|-*|'') echo "Invalid SSH user" >&2; exit 1;; esac
+          case "$GCP_HOST" in *[!a-zA-Z0-9.:-]*|-*|'') echo "Invalid SSH host" >&2; exit 1;; esac
+          if [ -z "$GCP_SSH_KNOWN_HOSTS" ]; then echo "GCP_SSH_KNOWN_HOSTS is required" >&2; exit 1; fi
 
           install -d -m 700 "$HOME/.ssh"
           printf '%s\n' "$GCP_SSH_KEY" > "$HOME/.ssh/id_gcp"
           chmod 600 "$HOME/.ssh/id_gcp"
 
-          if [ -n "$GCP_SSH_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$GCP_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
-          else
-            ssh-keyscan -p "$port" -H "$GCP_HOST" >> "$HOME/.ssh/known_hosts"
-          fi
+          printf '%s\n' "$GCP_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 644 "$HOME/.ssh/known_hosts"
 
           ssh_opts="-i $HOME/.ssh/id_gcp -p $port -o StrictHostKeyChecking=yes -o BatchMode=yes"
@@ -142,11 +161,12 @@ jobs:
           scp $scp_opts deploy/Caddyfile deploy/docker-compose.tunnel.yml deploy/backup.sh \
             "$GCP_USER@$GCP_HOST:$deploy_path/deploy/"
 
-          printf '%s' "$GHCR_TOKEN" | ssh $ssh_opts "$GCP_USER@$GCP_HOST" \
-            "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null"
-
-          ssh $ssh_opts "$GCP_USER@$GCP_HOST" "DEPLOY_PATH='$deploy_path' bash -s" <<'REMOTE'
+          { printf '%s\n' "$GHCR_TOKEN"; cat <<'REMOTE'
           set -euo pipefail
+          cleanup() { docker logout ghcr.io >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin >/dev/null
+          unset REGISTRY_TOKEN
           cd "$DEPLOY_PATH"
           chmod +x deploy/backup.sh
 
@@ -154,11 +174,6 @@ jobs:
             echo "ERROR: $DEPLOY_PATH/.env 파일이 없습니다. 먼저 gcp-bootstrap.sh를 실행해 .env를 생성해 주세요." >&2
             exit 1
           fi
-
-          cleanup() {
-            docker logout ghcr.io >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
 
           docker compose pull sync-server
           docker compose up -d --no-build --remove-orphans
@@ -181,3 +196,4 @@ jobs:
           docker compose ps
           docker image prune -f >/dev/null || true
           REMOTE
+          } | ssh $ssh_opts "$GCP_USER@$GCP_HOST" "read -r REGISTRY_TOKEN; export REGISTRY_TOKEN; DEPLOY_PATH='$deploy_path' REGISTRY_USER='$GHCR_USER' PLANNER_SERVER_IMAGE='ghcr.io/${REPOSITORY_OWNER,,}/planner-sync-server:sha-${COMMIT_SHA:0:7}' bash -s"

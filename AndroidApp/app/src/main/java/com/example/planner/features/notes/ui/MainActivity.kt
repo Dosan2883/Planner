@@ -1,5 +1,7 @@
 package com.example.planner.features.notes.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -158,6 +160,7 @@ class MainActivity : AppCompatActivity() {
         observeNotes()
         observeCalendar()
         if (currentDeviceId == null && settings.serverBaseUrl.startsWith("https://")) clearMemoEditor()
+        syncAllNow(manual = false)
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -590,6 +593,7 @@ class MainActivity : AppCompatActivity() {
     private fun observeConnection() {
         displayGeneration = DeviceConnection.generation
         lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             DeviceConnection.changes.collect { change ->
                 if (change.generation == displayGeneration) return@collect
                 displayGeneration = change.generation
@@ -609,6 +613,7 @@ class MainActivity : AppCompatActivity() {
                 } else if (!settings.serverBaseUrl.startsWith("https://") || DeviceConnection.current() != null) {
                     syncAllNow(manual = false)
                 }
+            }
             }
         }
     }
@@ -692,7 +697,13 @@ class MainActivity : AppCompatActivity() {
         root.put("calendarTodos", todosArr)
 
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("D-DAY Planner Backup", root.toString(2)))
+        val clip = ClipData.newPlainText("D-DAY Planner Backup", root.toString(2))
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+        }
+        clipboard?.setPrimaryClip(clip)
         Toast.makeText(this, "백업 JSON을 클립보드에 복사했습니다.", Toast.LENGTH_SHORT).show()
     }
 
@@ -729,13 +740,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     renderMemoSaveStatus(state.saveStatus)
-                    val notesReady = state.notes.isNotEmpty() || (
-                        !state.isLoading &&
-                            state.status != "서버 연결 대기 중" &&
-                            !state.status.contains("실패") &&
-                            !state.status.contains("오류") &&
-                            !state.status.contains("못했습니다")
-                        )
+                    val notesReady = state.hasSynced
                     if (notesReady && notesViewModel.state.value === state && DeviceConnection.ifCurrent(displayGeneration) {
                         PlannerWidgetCache.saveNotes(this@MainActivity, state.notes)
                     }) {

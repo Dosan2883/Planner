@@ -15,6 +15,7 @@ data class NotesUiState(
     val selectedNoteId: String? = null,
     val saveStatus: MemoSaveStatus = MemoSaveStatus.SAVED,
     val status: String = "서버 연결 대기 중",
+    val hasSynced: Boolean = false,
     val isLoading: Boolean = false
 )
 

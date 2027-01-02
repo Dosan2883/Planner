@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Planner.SyncServer.Auth;
 using Planner.SyncServer.Data;
 
@@ -18,14 +19,21 @@ public sealed class RelationalWrites(PlannerDb db, IHttpContextAccessor requests
         {
             var existing = await db.CreationRequests.FindAsync(spaceId, creationScope, key);
             if (existing is not null) return JsonSerializer.Deserialize<T>(existing.Response, Json)!;
+            if (await db.CreationRequests.CountAsync(x => x.SpaceId == spaceId) >= 10_000)
+                throw new SpaceQuotaException();
         }
 
         var result = await change();
         if (requestId is { } id && creationScope is not null && result is not null)
+        {
+            var response = JsonSerializer.Serialize(result, Json);
+            if (System.Text.Encoding.UTF8.GetByteCount(response) > 256 * 1024)
+                throw new CalendarValidationException("생성 응답 크기가 저장 한도를 초과했습니다.");
             db.CreationRequests.Add(new CreationRequest
             {
-                SpaceId = spaceId, Scope = creationScope, Key = id, Response = JsonSerializer.Serialize(result, Json)
+                SpaceId = spaceId, Scope = creationScope, Key = id, Response = response
             });
+        }
 
         await db.SaveChangesAsync();
         await transaction.CommitAsync();

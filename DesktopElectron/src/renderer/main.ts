@@ -42,16 +42,17 @@ const darkAssets: Record<string, string> = {
 function applyTheme(): void {
   const dark = theme.systemTheme ? systemTheme.matches : theme.darkMode;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#191919" : "#ffffff");
   document.querySelectorAll<HTMLImageElement>("img[data-theme-asset]").forEach(img => {
     const original = img.dataset.themeAsset!;
     img.src = `./assets/${dark ? darkAssets[original] : original}.svg`;
   });
 }
 
-function image(name: string, className = "", extension: "svg" | "png" = "svg"): string {
+function image(name: string, className = ""): string {
   const dark = theme.systemTheme ? systemTheme.matches : theme.darkMode;
   const themed = darkAssets[name];
-  return `<img class="${className}" ${themed ? `data-theme-asset="${name}"` : ""} src="./assets/${dark && themed ? themed : name}.${extension}" alt="" draggable="false" />`;
+  return `<img class="${className}" ${themed ? `data-theme-asset="${name}"` : ""} src="./assets/${dark && themed ? themed : name}.svg" alt="" draggable="false" />`;
 }
 
 function controls(): string {
@@ -255,8 +256,8 @@ window.addEventListener("beforeunload", event => {
   event.returnValue = "";
 });
 systemTheme.addEventListener("change", () => { if (theme.systemTheme) applyTheme(); });
-api.settings.onChange(applySettings);
-api.devices.onChange(message => {
+const unsubscribeSettings = api.settings.onChange(applySettings);
+const unsubscribeDevices = api.devices.onChange(message => {
   settingsView.connectionChanged(message);
   const error = message ? { ok: false as const, kind: "unauthorized" as const, message } : undefined;
   notesView.resetConnection(error);
@@ -273,7 +274,7 @@ api.devices.onChange(message => {
     void refreshPreviewNotes();
   }
 });
-api.onDataChange(change => {
+const unsubscribeData = api.onDataChange(change => {
   if (change === "notes") {
     void notesView.refresh();
     void refreshPreviewNotes();
@@ -282,7 +283,7 @@ api.onDataChange(change => {
     void refreshPreviewTodos();
   }
 });
-api.sync.onUpdate(result => {
+const unsubscribeSync = api.sync.onUpdate(result => {
   settingsView.syncUpdated(result);
   const notes = result.changedDuringSync?.includes("notes") ? undefined : result.notes;
   const todos = result.changedDuringSync?.includes("todos") ? undefined : result.todos;
@@ -297,11 +298,16 @@ void api.settings.get().then(info => {
 }).catch(() => { settingsView.showError("설정을 불러오지 못했습니다."); });
 
 let today = dateKey(new Date());
-setInterval(() => {
+const dateTimer = setInterval(() => {
   const next = dateKey(new Date());
   if (today === next) return;
   today = next;
   if (kind === "calendar") calendarView.settingsChanged(false);
   renderPreviewTodos();
 }, 60_000);
+window.addEventListener("pagehide", () => {
+  clearInterval(dateTimer);
+  unsubscribeSettings(); unsubscribeDevices(); unsubscribeData(); unsubscribeSync();
+  settingsView.unmount(); notesView.unmount();
+}, { once: true });
 render(kind === "calendar" ? "calendar" : "home");

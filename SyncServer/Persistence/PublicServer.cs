@@ -44,7 +44,7 @@ public static class PublicServer
 
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
         // Request paths may contain identifiers and framework errors can include request payloads.
-        builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.None);
+        builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Error);
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None);
         builder.Services.AddScoped<INoteRepository, EfNoteRepository>();
         builder.Services.AddScoped<ICalendarTodoRepository, EfCalendarTodoRepository>();
@@ -59,6 +59,8 @@ public static class PublicServer
             options.ForwardLimit = 1;
             if (config["PLANNER_TRUSTED_PROXY"] is { Length: > 0 } proxies)
             {
+                options.KnownProxies.Clear();
+                options.KnownNetworks.Clear();
                 foreach (var entry in proxies.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 {
                     var slash = entry.IndexOf('/');
@@ -107,7 +109,15 @@ public static class PublicServer
 
     public static void Use(WebApplication app)
     {
+        var beforeAuthLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => Window(Ip(ctx), 240, TimeSpan.FromMinutes(1)));
+        app.Lifetime.ApplicationStopped.Register(beforeAuthLimiter.Dispose);
         app.UseForwardedHeaders();
+        app.Use(async (ctx, next) =>
+        {
+            using var lease = await beforeAuthLimiter.AcquireAsync(ctx, 1, ctx.RequestAborted);
+            if (!lease.IsAcquired) { ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests; return; }
+            await next();
+        });
         app.Use(async (ctx, next) =>
         {
             if (!ctx.Request.IsHttps && ctx.Request.Path != "/health")
@@ -140,6 +150,7 @@ public static class PublicServer
             {
                 ctx.Response.StatusCode = error.StatusCode;
             }
+            catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
             catch (Exception error) when (!ctx.Response.HasStarted)
             {
                 app.Logger.LogError("Request {RequestId} failed ({ErrorType}).", ctx.TraceIdentifier, error.GetBaseException().GetType().Name);
@@ -178,7 +189,19 @@ public static class PublicServer
         return builder.ConnectionString;
     }
 
-    private static string Ip(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    private static string Ip(HttpContext ctx)
+    {
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (ip is null) return "unknown";
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            var bytes = ip.GetAddressBytes();
+            Array.Clear(bytes, 8, 8);
+            ip = new IPAddress(bytes);
+        }
+        return ip.ToString();
+    }
 
     private static RateLimitPartition<string> Window(string key, int permits, TimeSpan duration) =>
         RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions

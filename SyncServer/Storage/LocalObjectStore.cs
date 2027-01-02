@@ -26,7 +26,15 @@ public sealed class LocalObjectStore : IObjectStore
         var temp = Path.Combine(_directory, $".{Guid.NewGuid():N}.tmp");
         try
         {
-            await File.WriteAllTextAsync(temp, content, cancellationToken);
+            await using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                await using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true))
+                {
+                    await writer.WriteAsync(content.AsMemory(), cancellationToken);
+                    await writer.FlushAsync(cancellationToken);
+                }
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(temp, path, overwrite: true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

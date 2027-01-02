@@ -18,4 +18,10 @@ IMPLEMENTATION_PLAN*.md
 .env
 .env.*
 !.env.example
-SyncServer/*.db*
+**/*.db
+**/*.db-*
+**/*.db.*
+*.jks
+*.keystore
+*.pem
+*.key

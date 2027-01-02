@@ -25,8 +25,8 @@ public static class NoteEndpoints
         {
             if (string.IsNullOrWhiteSpace(request.Text))
                 return Results.BadRequest(new { message = "메모를 입력해 주세요." });
-            if (multiUser && Encoding.UTF8.GetByteCount(request.Text) > 100 * 1024)
-                return Results.BadRequest(new { message = "공용 서버에서는 메모를 최대 100KB까지 저장할 수 있습니다." });
+            if (Encoding.UTF8.GetByteCount(request.Text) > 100 * 1024)
+                return Results.BadRequest(new { message = "메모는 최대 100KB까지 저장할 수 있습니다." });
 
             if (!DataRequest.TryCreationKey(context.Request, out var requestId)) return DataRequest.InvalidKey();
             var note = await repository.AddAsync(DeviceIdentity.Space(context), request.Text, requestId);
@@ -38,8 +38,8 @@ public static class NoteEndpoints
         {
             if (string.IsNullOrWhiteSpace(request.Text))
                 return Results.BadRequest(new { message = "메모를 입력해 주세요." });
-            if (multiUser && Encoding.UTF8.GetByteCount(request.Text) > 100 * 1024)
-                return Results.BadRequest(new { message = "공용 서버에서는 메모를 최대 100KB까지 저장할 수 있습니다." });
+            if (Encoding.UTF8.GetByteCount(request.Text) > 100 * 1024)
+                return Results.BadRequest(new { message = "메모는 최대 100KB까지 저장할 수 있습니다." });
 
             var note = await repository.UpdateAsync(DeviceIdentity.Space(context), id, request.Text,
                 DataRequest.Version(context.Request, request.ExpectedVersion));

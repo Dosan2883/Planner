@@ -62,9 +62,12 @@ public sealed class DeviceService(PlannerDb db, IConfiguration config)
         await using var transaction = await db.LockSpaceAsync(spaceId);
         var space = await db.Spaces.SingleOrDefaultAsync(x => x.Id == spaceId && x.RecoveryKeyHash == hash && x.Status == "active");
         if (space is null) return Forbidden();
-        var old = await db.Devices.SingleAsync(x => x.SpaceId == spaceId && x.Role == "primary" && x.RevokedAt == null);
-        old.Role = "secondary";
-        if (request.RevokeOldPrimary) old.RevokedAt = DateTimeOffset.UtcNow;
+        var old = await db.Devices.SingleOrDefaultAsync(x => x.SpaceId == spaceId && x.Role == "primary" && x.RevokedAt == null);
+        if (old is not null)
+        {
+            old.Role = "secondary";
+            if (request.RevokeOldPrimary) old.RevokedAt = DateTimeOffset.UtcNow;
+        }
         var recovery = Secrets.New("pln_rec_");
         space.RecoveryKeyHash = Secrets.Hash(recovery);
         await CancelPairingsAsync(spaceId);
@@ -119,7 +122,8 @@ public sealed class DeviceService(PlannerDb db, IConfiguration config)
     private Task<int> CancelPairingsAsync(Guid spaceId) =>
         db.PairingSessions.Where(x => x.SpaceId == spaceId &&
                 (x.Status == "pending" || x.Status == "awaiting_approval" || x.Status == "approved"))
-            .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "cancelled"));
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, "cancelled")
+                .SetProperty(x => x.ManualLocatorHash, (string?)null));
 
     internal static IResult Invalid(string message) => Results.BadRequest(new { message });
     internal static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);

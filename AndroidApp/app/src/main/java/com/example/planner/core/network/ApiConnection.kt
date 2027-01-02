@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.time.Instant
 
-internal class ApiFailure(val status: Int, message: String, val current: JSONObject? = null) : IOException(message)
+internal class ApiFailure(val status: Int, message: String, val current: JSONObject? = null, cause: Throwable? = null) : IOException(message, cause)
 internal data class ApiResponse(val body: String, val cursor: Instant?)
 
 internal fun apiRequest(
@@ -61,7 +61,7 @@ internal fun apiRequest(
     } catch (error: ApiFailure) {
         throw error
     } catch (error: IOException) {
-        throw ApiFailure(0, "서버에 연결할 수 없습니다. 네트워크와 서버 주소를 확인해 주세요.")
+        throw ApiFailure(0, "서버에 연결할 수 없습니다. 네트워크와 서버 주소를 확인해 주세요.", cause = error)
     } finally {
         connection.disconnect()
     }

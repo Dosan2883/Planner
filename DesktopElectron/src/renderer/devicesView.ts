@@ -1,8 +1,12 @@
 import { toDataURL } from "qrcode";
-import type { ConnectedDevice, DeviceAction, DeviceConnection, PairingInfo } from "../shared/contracts";
+import type { ApiResult, ConnectedDevice, DeviceAction, DeviceActionValue, DeviceConnection, PairingInfo } from "../shared/contracts";
 import { button, confirmAction, element } from "./dom";
 
 const api = window.plannerWindow;
+async function deviceRun(action: DeviceAction): Promise<ApiResult<DeviceActionValue>> {
+  try { return await api.devices.run(action); }
+  catch { return { ok: false, kind: "network", message: "기기 요청을 완료하지 못했습니다." }; }
+}
 type Enrollment = "create" | "claim" | "recover";
 
 export class DevicesView {
@@ -11,6 +15,7 @@ export class DevicesView {
   private revision = 0;
 
   mount(root?: HTMLElement): void {
+    this.revision++;
     this.root = root;
     void this.refresh();
   }
@@ -21,7 +26,7 @@ export class DevicesView {
     const root = this.root;
     if (!root) return;
     const revision = ++this.revision;
-    const status = await api.devices.run({ kind: "status" });
+    const status = await deviceRun({ kind: "status" });
     if (revision !== this.revision || !root.isConnected) return;
     root.replaceChildren();
     if (!status.ok) { root.textContent = status.message; return; }
@@ -39,7 +44,7 @@ export class DevicesView {
       return;
     }
 
-    const result = await api.devices.run({ kind: "devices" });
+    const result = await deviceRun({ kind: "devices" });
     if (revision !== this.revision || !root.isConnected) return;
     if (!result.ok) {
       root.append(element("p", result.message, "setting-help"), button("다시 확인", () => { void this.refresh(); }, "setting-button"));
@@ -74,7 +79,7 @@ export class DevicesView {
 
   private async manage(root: HTMLElement, action: DeviceAction, question: string): Promise<void> {
     if (!await confirmAction(root, question, "확인")) return;
-    const result = await api.devices.run(action);
+    const result = await deviceRun(action);
     if (!result.ok) this.notice("기기 관리", result.message);
     await this.refresh();
   }
@@ -127,13 +132,13 @@ export class DevicesView {
       if (submit.disabled) return;
       submit.disabled = true;
       try {
-        let result = await api.devices.run({ kind, deviceName: name.value, code: code.value });
+        let result = await deviceRun({ kind, deviceName: name.value, code: code.value });
         if (kind === "claim" && result.ok && result.value && "status" in result.value) {
           status.textContent = "주 기기의 승인을 기다리는 중입니다.";
           do {
             await new Promise(resolve => setTimeout(resolve, 2500));
             if (!dialog.open) return;
-            result = await api.devices.run({ kind: "wait" });
+            result = await deviceRun({ kind: "wait" });
           } while (result.ok && result.value && "status" in result.value);
         }
         if (!result.ok) { status.textContent = result.message; return; }
@@ -176,11 +181,11 @@ export class DevicesView {
     const status = element("p", "페어링 코드를 만드는 중입니다.", "setting-help");
     status.setAttribute("role", "status");
     dialog.append(status, button("닫기", () => dialog.close(), "setting-button"));
-    const result = await api.devices.run({ kind: "issue", mode });
+    const result = await deviceRun({ kind: "issue", mode });
     if (!result.ok) { status.textContent = result.message; return; }
     const pairing = result.value as PairingInfo;
     if (!dialog.open) {
-      await api.devices.run({ kind: "cancel", id: pairing.pairingId });
+      await deviceRun({ kind: "cancel", id: pairing.pairingId });
       return;
     }
     let ended = false;
@@ -199,28 +204,32 @@ export class DevicesView {
       dialog.insertBefore(element("strong", pairing.manualCode ?? ""), times);
     }
     if (!dialog.open) {
-      await api.devices.run({ kind: "cancel", id: pairing.pairingId });
+      await deviceRun({ kind: "cancel", id: pairing.pairingId });
       return;
     }
     const approve = button("연결 승인", async () => {
-      const approved = await api.devices.run({ kind: "approve", id: pairing.pairingId });
+      if (approve.disabled) return;
+      approve.disabled = true;
+      const approved = await deviceRun({ kind: "approve", id: pairing.pairingId });
       status.textContent = approved.ok ? "승인했습니다. 연결이 완료될 때까지 기다려 주세요." : approved.message;
       if (approved.ok) approve.hidden = true;
+      approve.disabled = false;
     }, "setting-button");
     approve.hidden = true;
     dialog.insertBefore(approve, dialog.lastElementChild);
     const deadline = Date.parse(pairing.expiresAt);
+    const stopTimers = () => { clearInterval(counter); clearInterval(poll); };
     const counter = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       times.textContent = remaining ? "남은 시간 " + remaining + "초" : "코드가 만료되었습니다.";
-      if (!remaining) approve.hidden = true;
+      if (!remaining) { ended = true; approve.hidden = true; stopTimers(); }
     }, 250);
     let polling = false;
     const poll = setInterval(async () => {
       if (!dialog.open || ended || polling) return;
       polling = true;
       try {
-        const state = await api.devices.run({ kind: "pairing", id: pairing.pairingId });
+        const state = await deviceRun({ kind: "pairing", id: pairing.pairingId });
         if (!state.ok) { status.textContent = state.message; return; }
         if (!state.value || !("status" in state.value)) return;
         if (state.value.status === "awaiting_approval") {
@@ -231,6 +240,7 @@ export class DevicesView {
           approve.hidden = false;
         } else if (["completed", "expired", "cancelled"].includes(state.value.status)) {
           ended = true;
+          stopTimers();
           approve.hidden = true;
           status.textContent = state.value.status === "completed" ? "기기 연결이 완료되었습니다." : "페어링이 종료되었습니다.";
           void this.refresh();
@@ -240,7 +250,7 @@ export class DevicesView {
     dialog.addEventListener("close", () => {
       clearInterval(counter);
       clearInterval(poll);
-      if (!ended) void api.devices.run({ kind: "cancel", id: pairing.pairingId });
+      if (!ended) void deviceRun({ kind: "cancel", id: pairing.pairingId });
     }, { once: true });
   }
 }

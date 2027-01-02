@@ -240,7 +240,9 @@ internal class PairingController(
         }
         dialog.setOnDismissListener {
             if (!terminal && generation == DeviceConnection.generation) activity.lifecycleScope.launch {
-                runCatching { request(current.origin, "DELETE", "/api/pairing/$id") }
+                try { request(current.origin, "DELETE", "/api/pairing/$id") }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) { android.util.Log.w("PlannerPairing", "Pairing cancellation failed", error) }
             }
         }
         var tick = 0

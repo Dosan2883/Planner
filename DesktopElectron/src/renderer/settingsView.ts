@@ -35,6 +35,8 @@ export class SettingsView {
   }
 
   unmount(): void {
+    this.devices.close();
+    this.devices.mount(undefined);
     this.root?.removeEventListener("click", this.click);
     this.root?.removeEventListener("submit", this.submit);
     this.root = undefined;
@@ -59,7 +61,7 @@ export class SettingsView {
   update(value: PlannerSettings): void {
     const previous = this.settings;
     this.settings = value;
-    const withoutTimestamp = ({ sync, ...rest }: PlannerSettings) => ({ ...rest, baseUrl: sync.baseUrl, automatic: sync.automatic });
+    const withoutTimestamp = ({ sync, widget, ...rest }: PlannerSettings) => ({ ...rest, widget: { visible: widget.visible, alwaysOnTop: widget.alwaysOnTop }, baseUrl: sync.baseUrl, automatic: sync.automatic });
     if (!previous || JSON.stringify(withoutTimestamp(previous)) !== JSON.stringify(withoutTimestamp(value))) this.render();
     else this.renderStatus();
   }
@@ -93,17 +95,15 @@ export class SettingsView {
         '<div class="setting-row compact"><span>시작 화면</span><span class="setting-muted">홈</span></div><div class="setting-row compact"><span>앱 버전</span><span data-app-version class="setting-muted"></span></div>', "general-card"),
       dday: () => section("D-DAY / 캘린더", `<label class="setting-row"><span>주 시작 요일</span><select data-week-start aria-label="주 시작 요일"><option value="0">일요일</option><option value="1">월요일</option></select></label>` +
         option("지난 D-DAY 표시", "showPast", s.calendar.showPast) +
-        option("D-DAY 메모 표시", "widget", s.widget.visible, "화면 오른쪽 위에 별도 창으로 표시합니다.") +
-        option("D-DAY 알림", "notifications", false, "준비 중", true)) +
+        option("D-DAY 메모 표시", "widget", s.widget.visible, "화면 오른쪽 위에 별도 창으로 표시합니다.")) +
         section("메모", option("자동 저장", "autoSave", s.memo.autoSave) + option("삭제 전 확인", "confirmDelete", s.memo.confirmDelete)),
       sync: () => section("동기화", `<form data-sync-form><label class="sync-address">서버 주소<input name="baseUrl" type="url" required placeholder="http://127.0.0.1:5050"></label>
           <div class="sync-buttons"><button class="setting-button" type="submit">주소 저장</button><button class="setting-button" type="button" data-sync="test">연결 테스트</button></div></form>` +
         option("자동 동기화", "automatic", s.sync.automatic, "15초마다 메모와 일정을 확인합니다.") +
-        option("Wi-Fi에서만 동기화", "wifi", false, "준비 중", true) +
         '<div class="setting-row"><span>마지막 동기화</span><span class="setting-muted" data-sync-time></span></div><button class="setting-button" data-sync="run">지금 동기화</button><p class="setting-help" data-sync-status role="status"></p>') +
         section("동기화 서버", '<p class="setting-help">Windows 서버 앱을 다운로드해 실행한 뒤 연결을 테스트하세요. 같은 PC에서는 기본 주소를 사용합니다.</p><button class="setting-button" data-sync="download">서버 앱 다운로드</button>') +
         section("기기 관리", '<div data-devices></div>'),
-      data: () => section("데이터 관리", '<button class="setting-button" disabled>데이터 백업</button><button class="setting-button" disabled>데이터 복원</button><button class="setting-button danger" disabled>전체 데이터 초기화</button>'),
+      data: () => section("데이터 관리", '<p class="setting-help">데이터는 연결된 동기화 서버에서 관리합니다.</p>'),
     };
     panel.innerHTML = '<p class="setting-help" data-settings-message role="status"></p>' + panels[this.category]();
     this.devices.mount(panel.querySelector<HTMLElement>("[data-devices]") ?? undefined);

@@ -97,3 +97,9 @@ sh deploy/backup.sh list
 PLANNER_BACKUP_IDENTITY=/secure/age-key.txt sh deploy/backup.sh restore-check planner-20261228T030000Z.dump.age
 PLANNER_BACKUP_IDENTITY=/secure/age-key.txt sh deploy/backup.sh restore planner-20261228T030000Z.dump.age --confirm-overwrite
 ```
+
+## 배포 자동화의 필수 설정
+
+GitHub Actions 배포에는 검증된 SSH 호스트 키를 담은 `GCP_SSH_KNOWN_HOSTS` 시크릿이 필요합니다. 배포 경로는 절대 경로로 설정하고 영문자·숫자·`_`·`-`·`.`·`/`만 사용하세요. 자동 배포는 빌드된 커밋의 이미지 태그를 사용합니다.
+
+Android 릴리스 APK를 생성하려면 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` 시크릿이 모두 필요합니다. 워크플로는 서명된 APK를 검증한 뒤 게시합니다.

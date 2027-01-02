@@ -34,6 +34,7 @@ export class NotesView {
   }
 
   unmount(): void {
+    clearTimeout(this.timer);
     this.root = undefined;
   }
 

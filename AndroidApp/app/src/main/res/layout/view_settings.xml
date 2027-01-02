@@ -256,6 +256,7 @@
 
                     <!-- 시작 앱으로 설정 -->
                     <LinearLayout
+                        android:visibility="gone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
@@ -344,6 +345,7 @@
                             android:textSize="14sp" />
 
                         <TextView
+                            android:id="@+id/settingsVersionSummary"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="1.0.0 ›"
@@ -394,6 +396,7 @@
                             android:textSize="14sp" />
 
                         <TextView
+                            android:id="@+id/settingsVersionDetail"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="1.0.0"
@@ -530,6 +533,7 @@
                         android:background="@color/border_subtle" />
 
                     <LinearLayout
+                        android:visibility="gone"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"

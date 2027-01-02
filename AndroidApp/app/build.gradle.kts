@@ -48,7 +48,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            val releaseUrl = configuredServerUrl.takeIf { it.startsWith("https://", ignoreCase = true) } ?: "https://localhost"
+            buildConfigField("String", "DEFAULT_SERVER_BASE_URL", "\"${releaseUrl.replace("\"", "\\\"")}\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

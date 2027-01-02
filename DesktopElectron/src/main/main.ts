@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, screen, session, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -57,6 +57,7 @@ function client(): ApiClient {
 
 function resetConnection(message?: string): void {
   addressVersion++;
+  devices?.reset();
   activeSync = undefined;
   notesSnapshot = undefined;
   todosSnapshot = undefined;
@@ -256,6 +257,8 @@ listen("drag-end", window => windows.dragEnd(window));
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
     settings = new SettingsStore(app.getPath("userData"), loadDefaultBaseUrl(app.getAppPath()));
     auth = new DeviceTokenStore(app.getPath("userData"));
     devices = new DeviceManager(auth, () => settings.value.sync.baseUrl, client, resetConnection);
@@ -268,11 +271,12 @@ else {
   app.on("before-quit", () => {
     windows.quitting = true;
     if (settings?.value.widget.visible && pendingWidgetPosition) saveWidget(true);
+    clearInterval(syncTimer);
+    clearTimeout(positionTimer);
   });
   app.on("activate", () => { if (!BrowserWindow.getAllWindows().length) windows.createMain(); });
   app.on("second-instance", () => {
-    const window = BrowserWindow.getAllWindows().find(candidate => candidate.isVisible() && candidate.isMaximizable());
-    if (window) { if (window.isMinimized()) window.restore(); window.focus(); }
+    windows.showApp();
   });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 }

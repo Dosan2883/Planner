@@ -74,6 +74,8 @@ public static class CalendarTodoEndpoints
         {
             if (string.IsNullOrWhiteSpace(request.Text))
                 return Results.BadRequest(new { message = "세부 할 일을 입력해 주세요." });
+            if (System.Text.Encoding.UTF8.GetByteCount(request.Text) > 1024)
+                return Results.BadRequest(new { message = "세부 할 일 제목은 1KB를 넘을 수 없습니다." });
 
             try
             {

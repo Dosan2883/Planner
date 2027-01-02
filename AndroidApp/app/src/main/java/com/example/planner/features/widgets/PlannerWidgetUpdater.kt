@@ -56,10 +56,8 @@ object PlannerWidgetUpdater {
         providerEntries.forEach { (providerClass, kind) ->
             val ids = manager.getAppWidgetIds(ComponentName(appContext, providerClass))
             if (ids.isNotEmpty()) {
-                ids.forEach { widgetId ->
-                    val views = PlannerWidgetBinder.buildRemoteViews(appContext, kind, snapshot)
-                    manager.updateAppWidget(widgetId, views)
-                }
+                val views = PlannerWidgetBinder.buildRemoteViews(appContext, kind, snapshot)
+                manager.updateAppWidget(ids, views)
             }
         }
     }
@@ -73,26 +71,24 @@ object PlannerWidgetUpdater {
         if (widgetIds.isEmpty()) return
         val appContext = context.applicationContext
         val snapshot = PlannerWidgetBinder.loadSnapshot(appContext)
-        widgetIds.forEach { widgetId ->
-            val views = PlannerWidgetBinder.buildRemoteViews(appContext, kind, snapshot)
-            manager.updateAppWidget(widgetId, views)
-        }
+        val views = PlannerWidgetBinder.buildRemoteViews(appContext, kind, snapshot)
+        manager.updateAppWidget(widgetIds, views)
     }
 
-    fun fetchAndRefreshAsync(context: Context, pendingResult: BroadcastReceiver.PendingResult?) {
+    fun updateIdsAsync(context: Context, manager: AppWidgetManager, ids: IntArray, kind: PlannerWidgetKind,
+                       pendingResult: BroadcastReceiver.PendingResult?, fetch: Boolean = false) {
         val appContext = context.applicationContext
         executor.execute {
             try {
-                val now = SystemClock.elapsedRealtime()
-                val prev = lastFetchElapsedMs.get()
-                if (now - prev >= MIN_FETCH_INTERVAL_MS && lastFetchElapsedMs.compareAndSet(prev, now)) {
-                    if (PlannerWidgetCache.refreshFromServer(appContext)) {
-                        refreshAll(appContext)
-                    }
+                updateIds(appContext, manager, ids, kind)
+                if (fetch) {
+                    val now = SystemClock.elapsedRealtime()
+                    val prev = lastFetchElapsedMs.get()
+                    if (now - prev >= MIN_FETCH_INTERVAL_MS && lastFetchElapsedMs.compareAndSet(prev, now) &&
+                        PlannerWidgetCache.refreshFromServer(appContext)) refreshAll(appContext)
                 }
-            } finally {
-                pendingResult?.finish()
-            }
+            } finally { pendingResult?.finish() }
         }
     }
+
 }

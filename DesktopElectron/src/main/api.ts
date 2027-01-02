@@ -104,7 +104,10 @@ export class ApiClient {
         if (response.status === 409) {
           const detail: unknown = await response.json().catch(() => null);
           if (!this.isCurrent()) return failure("unauthorized", "동기화 공간이 변경되었습니다.");
-          const current = record(detail) && isNote(detail.current) ? detail.current : undefined;
+          const candidate = record(detail) ? detail.current : undefined;
+          const current = path.startsWith("/api/calendar-todos")
+            ? (isTodo(candidate) ? candidate : undefined)
+            : (isNote(candidate) ? candidate : undefined);
           const message = record(detail) && typeof detail.message === "string" ? detail.message : "서버의 최신 항목을 확인해 주세요.";
           return { ...failure("conflict", message), current };
         }

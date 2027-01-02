@@ -58,6 +58,15 @@ try {
         $configJson = @{ defaultBaseUrl = $DefaultServerUrl } | ConvertTo-Json -Compress
         Set-Content -LiteralPath (Join-Path $appDirectory 'planner-config.json') -Value $configJson -Encoding UTF8
     }
+    $archive = Join-Path $staging 'resources\app.asar'
+    node (Join-Path $desktop 'scripts\secure-package.mjs') $appDirectory $archive (Join-Path $staging 'Planner.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'ASAR packaging or Electron fuse configuration failed.' }
+    $resolvedApp = (Resolve-Path -LiteralPath $appDirectory).Path
+    $resolvedResources = (Resolve-Path -LiteralPath (Join-Path $staging 'resources')).Path
+    if ([System.IO.Path]::GetDirectoryName($resolvedApp) -ne $resolvedResources -or [System.IO.Path]::GetFileName($resolvedApp) -ne 'app') {
+        throw 'Unexpected app staging directory.'
+    }
+    Remove-Item -LiteralPath $resolvedApp -Recurse -Force
     if (-not $SkipBundledServer) {
         $companionDirectory = Join-Path $staging 'resources\sync-server'
         New-Item -ItemType Directory -Path $companionDirectory | Out-Null

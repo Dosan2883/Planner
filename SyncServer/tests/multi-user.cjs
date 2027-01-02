@@ -115,6 +115,11 @@ async function main() {
     const manual = await issue(a.deviceToken, "manual");
     const pending = (await claim(200, manual.manualCode)).data;
     assert.equal(pending.status, "awaiting_approval");
+    for (let count = 0; count < 3; count++) {
+      await request(404, "POST", "/api/pairing/claim", {
+        ip: "192.0.2.77", data: { code: manual.manualCode, deviceName: "Android", platform: "android" },
+      });
+    }
     assert.equal((await poll(200, pending.claimToken)).data.status, "awaiting_approval");
     await request(403, "POST", item("/api/pairing", manual.pairingId) + "/approve", { token: secondary.deviceToken });
     await request(200, "POST", item("/api/pairing", manual.pairingId) + "/approve", { token: a.deviceToken });
@@ -156,10 +161,14 @@ async function main() {
     assert.ok(delta.data[0].deletedAt);
 
     const todoKey = randomUUID();
+    await request(400, "POST", todos, { token: a.deviceToken,
+      data: { date: "2030-02-01", text: "x".repeat(1025) } });
     const newTodo = () => request(201, "POST", todos, {
       token: a.deviceToken, key: todoKey, data: { date: "2030-02-01", text: "Schedule" },
     });
     const todo = (await newTodo()).data;
+    await request(400, "POST", item(todos, todo.id) + "/subtasks", { token: a.deviceToken,
+      data: { text: "x".repeat(1025), dueTime: "15:00:00" } });
     assert.equal((await newTodo()).data.id, todo.id);
     await get(item(todos, todo.id), b.deviceToken, 404);
     const subtaskKey = randomUUID();
@@ -186,6 +195,10 @@ async function main() {
       recoveryKey: a.recoveryKey, deviceName: "Old recovery", platform: "electron",
     } });
     assert.ok(!output.includes(recovery.deviceToken));
+    for (let count = 0; count < 240; count++) {
+      await request(401, "GET", notes, { ip: "192.0.2.99" });
+    }
+    await request(429, "GET", notes, { ip: "192.0.2.99" });
     console.log("Multi-user " + (postgres ? "PostgreSQL" : "SQLite") + " integration passed");
   } catch (error) {
     console.error(output);

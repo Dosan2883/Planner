@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import java.time.LocalDate
 import java.util.UUID
 import java.time.LocalDateTime
@@ -25,15 +26,11 @@ class CalendarTodosViewModel(
     private val repository: CalendarTodoRepository = CalendarTodoRepository()
 ) : ViewModel() {
     private val _state = MutableStateFlow(CalendarTodosUiState())
-    private var loadVersion = 0
+    private var refreshJob: Job? = null
     val state: StateFlow<CalendarTodosUiState> = _state.asStateFlow()
 
     fun clearConnection(message: String?) {
         _state.value = CalendarTodosUiState(status = message ?: "서버 연결 대기 중")
-    }
-
-    init {
-        refresh()
     }
 
     fun selectDate(date: LocalDate) {
@@ -73,19 +70,26 @@ class CalendarTodosViewModel(
         _state.value = _state.value.copy(selectedDdayTodoId = id)
     }
 
-    fun refresh(onComplete: ((Boolean) -> Unit)? = null) = runTask(onComplete) {
-        val version = ++loadVersion
-        val allTodos = repository.getAll()
-        val current = _state.value
-        if (version != loadVersion) {
-            return@runTask current.copy(isLoading = false)
+    fun refresh(onComplete: ((Boolean) -> Unit)? = null) {
+        refreshJob?.cancel()
+        val generation = DeviceConnection.generation
+        refreshJob = viewModelScope.launch {
+            _state.value = _state.value.copy(status = "동기화 중...", isLoading = true)
+            try {
+                val allTodos = repository.getAll()
+                if (generation != DeviceConnection.generation) return@launch
+                val current = _state.value
+                val synced = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))
+                _state.value = rebuildDerived(current.copy(lastSyncedAt = synced), allTodos,
+                    "${current.selectedDate} 할 일 ${allTodos.count { it.date == current.selectedDate.toString() }}개")
+                onComplete?.invoke(true)
+            } catch (exception: Exception) {
+                if (exception is CancellationException) throw exception
+                if (generation != DeviceConnection.generation) return@launch
+                _state.value = _state.value.copy(status = "서버 연결 실패: ${exception.message}", isLoading = false)
+                onComplete?.invoke(false)
+            }
         }
-        val synced = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))
-        rebuildDerived(
-            current.copy(lastSyncedAt = synced),
-            allTodos,
-            "${current.selectedDate} 할 일 ${allTodos.count { it.date == current.selectedDate.toString() }}개"
-        )
     }
 
     fun saveSchedule(
@@ -234,7 +238,12 @@ class CalendarTodosViewModel(
 
     fun deleteAll(onComplete: (Boolean) -> Unit = {}) = runTask(onComplete) {
         val existing = _state.value.allTodos
-        existing.forEach { todo -> repository.delete(todo.id) }
+        try { existing.forEach { todo -> repository.delete(todo.id, todo.version) } }
+        catch (exception: Exception) {
+            if (exception is CancellationException) throw exception
+            refresh()
+            throw exception
+        }
         rebuildDerived(_state.value, emptyList(), "모든 일정을 초기화했습니다.")
     }
 

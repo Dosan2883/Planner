@@ -90,12 +90,15 @@ jobs:
           if [ -n "$server_url" ]; then
             gradle_args+=("-PplannerServerUrl=$server_url")
           fi
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
-            export PLANNER_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          fi
+          for secret in ANDROID_KEYSTORE_BASE64 PLANNER_KEYSTORE_PASSWORD PLANNER_KEY_ALIAS PLANNER_KEY_PASSWORD; do
+            if [ -z "${!secret}" ]; then echo "Missing required signing secret: $secret" >&2; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.jks"
+          export PLANNER_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           ./gradlew assembleRelease "${gradle_args[@]}"
-          apk_file="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          apk_file="app/build/outputs/apk/release/app-release.apk"
+          test -f "$apk_file"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk_file"
           cp "$apk_file" "$RUNNER_TEMP/Planner-android.apk"
 
       - uses: actions/upload-artifact@v4

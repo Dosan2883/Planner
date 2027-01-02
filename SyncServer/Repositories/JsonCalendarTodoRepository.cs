@@ -84,6 +84,8 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
             var todos = await ReadAsync();
             var todo = todos.FirstOrDefault(item => item.Id == todoId);
             if (todo is null) return null;
+            if (todo.Subtasks.Count >= 100 || todos.Sum(item => item.Subtasks.Count) >= 20_000)
+                throw new CalendarValidationException("세부 할 일 저장 한도에 도달했습니다.");
             var dueDate = request.DueDate ?? todo.Date;
             if (IsAfterParent(dueDate, request.DueTime, todo.Date, todo.DueTime))
                 throw new CalendarValidationException("세부 할 일 날짜와 시간은 큰 할 일 마감을 넘을 수 없습니다.");
@@ -150,6 +152,9 @@ public sealed class JsonCalendarTodoRepository : ICalendarTodoRepository
     {
         if (request.Date == default || string.IsNullOrWhiteSpace(request.Text))
             throw new CalendarValidationException("일정 날짜와 제목을 입력해 주세요.");
+        if (System.Text.Encoding.UTF8.GetByteCount(request.Text) > 1024 ||
+            System.Text.Encoding.UTF8.GetByteCount(request.Description ?? "") > 16 * 1024)
+            throw new CalendarValidationException("일정 제목은 1KB, 설명은 16KB를 넘을 수 없습니다.");
         if (request.ColorKey is not null and not ("blue" or "orange" or "green" or "purple" or "pink"))
             throw new CalendarValidationException("지원하지 않는 일정 색상입니다.");
 

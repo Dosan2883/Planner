@@ -176,7 +176,7 @@ class ScheduleEditBottomSheet(
         TimePickerDialog(
             context,
             { _, hour, minute ->
-                onPicked("%02d:%02d".format(hour, minute))
+                onPicked(String.format(java.util.Locale.US, "%02d:%02d", hour, minute))
             },
             parsed.hour,
             parsed.minute,
